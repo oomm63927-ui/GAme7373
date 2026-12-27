@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Echoes of the Unwritten</title>
+<style>
+/* ============================================================
+   ECHOES OF THE UNWRITTEN — single-file narrative adventure
+   Layout: a pixel canvas (480x270, scaled) + HTML overlays for text
+   ============================================================ */
+:root{
+  --ink:#e9e4d8; --dim:#9a958a; --amber:#d9a441; --mem:#a98bff; --red:#e0605a;
+  --panel:rgba(12,12,20,.92); --line:rgba(233,228,216,.14);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05060a;overflow:hidden;color:var(--ink);
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;-webkit-user-select:none;user-select:none;touch-action:none}
+#game{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;image-rendering:crisp-edges;background:#000}
+.hidden{display:none!important}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none}
+#loc{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:18px;font-size:15px;letter-spacing:3px;text-transform:uppercase;color:var(--dim);text-shadow:0 2px 6px #000}
+#loc b{display:block;color:var(--ink);font-weight:normal;font-size:20px;letter-spacing:2px;text-transform:none;font-style:italic}
+#stab{position:absolute;top:calc(env(safe-area-inset-top) + 52px);right:16px;text-align:right;font-size:13px;color:var(--dim);letter-spacing:2px}
+#stab .d{display:inline-block;width:12px;height:12px;transform:rotate(45deg);margin-left:7px;border:1px solid var(--mem);box-shadow:0 0 8px var(--mem)}
+#stab .d.on{background:var(--mem)}
+#detbar{margin-top:8px;width:140px;height:4px;background:rgba(255,255,255,.1);margin-left:auto}
+#detfill{height:100%;width:0;background:var(--red);box-shadow:0 0 10px var(--red);transition:width .1s}
+#hint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 26px);transform:translateX(-50%);font-size:15px;color:var(--ink);background:rgba(0,0,0,.55);padding:6px 16px;border:1px solid var(--line);border-radius:3px;letter-spacing:1px;white-space:nowrap}
+.btn-top{position:absolute;top:calc(env(safe-area-inset-top) + 12px);pointer-events:auto;background:rgba(0,0,0,.5);border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;letter-spacing:2px;padding:7px 11px;cursor:pointer}
+#jbtn{right:62px} #mbtn{right:14px}
+.btn-top:hover{border-color:var(--amber)}
+
+/* Dialogue */
+#dialog{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);width:min(760px,94vw);background:var(--panel);
+  border:1px solid var(--line);border-top:1px solid rgba(217,164,65,.45);padding:16px 22px 14px;box-shadow:0 20px 60px rgba(0,0,0,.6);cursor:pointer}
+#dialog.mem{border-top-color:rgba(169,139,255,.6);box-shadow:0 0 40px rgba(120,90,220,.25),0 20px 60px rgba(0,0,0,.6)}
+#dname{font-size:13px;letter-spacing:3px;text-transform:uppercase;color:var(--amber);margin-bottom:6px;min-height:14px}
+#dtext{font-size:19px;line-height:1.55;min-height:58px}
+#dtext.narr{font-style:italic;color:#cfc8ff}
+#dchoices{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.choice{background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--ink);text-align:left;font:inherit;font-size:16px;padding:9px 12px;cursor:pointer}
+.choice:hover,.choice.sel{border-color:var(--amber);background:rgba(217,164,65,.08)}
+.choice i{color:var(--dim);font-style:normal;margin-right:8px}
+#dhint{position:absolute;right:14px;bottom:8px;font-size:11px;color:var(--dim);letter-spacing:2px;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+
+/* Rewrite panel */
+#rewrite{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(40,20,80,.55),rgba(0,0,0,.85))}
+#rw{width:min(820px,95vw);max-height:92vh;overflow:auto;background:rgba(10,8,22,.95);border:1px solid rgba(169,139,255,.4);box-shadow:0 0 80px rgba(120,90,220,.35);padding:22px 26px}
+#rw h2{margin:0;font-weight:normal;letter-spacing:6px;font-size:13px;color:var(--mem);text-transform:uppercase}
+#rw h3{margin:6px 0 14px;font-weight:normal;font-size:24px;font-style:italic}
+#rworig{border-left:2px solid var(--mem);padding:8px 14px;margin-bottom:16px;color:#cfc8ff;font-size:17px;line-height:1.5}
+#rworig s{text-decoration-color:rgba(224,96,90,.8)}
+#rwopts{display:flex;flex-direction:column;gap:8px}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--ink);font:inherit;font-size:16px;padding:11px 14px;cursor:pointer;line-height:1.45}
+.opt:hover,.opt.sel{border-color:var(--mem);background:rgba(169,139,255,.09)}
+.opt[disabled]{opacity:.4;cursor:not-allowed}
+.opt .k{color:var(--dim);min-width:18px}
+.tag{display:inline-block;font-size:10px;letter-spacing:2px;padding:2px 6px;border:1px solid;margin-left:6px;vertical-align:middle;font-style:normal}
+.tag.truth{color:#8fd3ff;border-color:#8fd3ff55}.tag.mercy{color:#ffb38a;border-color:#ffb38a55}
+#rwprev{margin-top:16px;padding:14px 16px;background:rgba(169,139,255,.06);border:1px dashed rgba(169,139,255,.35);min-height:90px}
+#rwprev .pt{font-size:16px;line-height:1.55;color:#e6e0ff}
+#rwprev .fx{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.fx span{font-size:12px;padding:3px 8px;background:rgba(0,0,0,.35);border:1px solid var(--line);letter-spacing:1px}
+.fx .up{color:#9be59b}.fx .down{color:#ff9a90}.fx .neu{color:#d9d2ff}
+#rwbtns{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+.bigbtn{font:inherit;font-size:15px;letter-spacing:3px;text-transform:uppercase;padding:10px 22px;border:1px solid var(--amber);background:rgba(217,164,65,.12);color:var(--ink);cursor:pointer}
+.bigbtn.ghost{border-color:var(--line);background:transparent}
+.bigbtn:hover{background:rgba(217,164,65,.25)}
+.bigbtn[disabled]{opacity:.35;cursor:not-allowed}
+
+/* Journal (Butterfly Effect tracker) */
+#journal{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7)}
+#jw{width:min(900px,96vw);max-height:92vh;overflow:auto;background:#121017;border:1px solid var(--line);padding:22px 26px;box-shadow:0 30px 80px #000;
+  background-image:repeating-linear-gradient(0deg,transparent 0 27px,rgba(255,255,255,.025) 27px 28px)}
+#jw h2{margin:0 0 2px;font-weight:normal;font-style:italic;font-size:26px}
+#jw .sub{color:var(--dim);font-size:13px;letter-spacing:2px;margin-bottom:16px}
+.jgrid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media(max-width:700px){.jgrid{grid-template-columns:1fr}}
+.jsec h4{margin:0 0 10px;font-weight:normal;letter-spacing:4px;font-size:12px;color:var(--amber);text-transform:uppercase;border-bottom:1px solid var(--line);padding-bottom:6px}
+.trow{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:15px}
+.trow .nm{width:62px}
+.tbar{flex:1;height:8px;background:rgba(255,255,255,.07);position:relative}
+.tbar .mid{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:rgba(255,255,255,.3)}
+.tbar .fill{position:absolute;top:0;bottom:0}
+.trow .lb{width:84px;text-align:right;font-size:12px;color:var(--dim);letter-spacing:1px}
+.rip{border-left:2px solid var(--mem);padding:6px 12px;margin-bottom:10px;background:rgba(169,139,255,.04)}
+.rip .t{font-size:12px;color:var(--dim);letter-spacing:2px;text-transform:uppercase}
+.rip .q{font-style:italic;margin:4px 0;font-size:15px}
+.rip.new{animation:glow 2s ease-in-out 3}
+@keyframes glow{50%{background:rgba(169,139,255,.18)}}
+.world li{margin:5px 0;font-size:15px;list-style:none}
+.world li::before{content:"— ";color:var(--dim)}
+.world{padding:0;margin:0}
+.bal{display:flex;height:8px;margin-top:6px;background:rgba(255,255,255,.06)}
+.bal .a{background:#8fd3ff}.bal .b{background:#ffb38a}
+
+/* Screens */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px}
+#title{background:radial-gradient(ellipse at 50% 60%,rgba(20,14,40,.3),rgba(3,3,8,.88))}
+#title h1{margin:0;font-weight:normal;font-size:clamp(34px,6vw,64px);letter-spacing:6px;font-style:italic;text-shadow:0 0 30px rgba(169,139,255,.5)}
+#title .tag2{color:var(--dim);letter-spacing:5px;font-size:13px;text-transform:uppercase;margin:12px 0 34px}
+#title .menu{display:flex;flex-direction:column;gap:10px;min-width:240px}
+#title .ctrl{margin-top:30px;color:var(--dim);font-size:13px;line-height:1.9;letter-spacing:1px}
+#title .seen{margin-top:14px;color:var(--mem);font-size:12px;letter-spacing:3px}
+#ending{background:rgba(3,3,8,.94);overflow:auto;justify-content:flex-start;padding-top:8vh}
+#ending h1{font-weight:normal;font-style:italic;font-size:clamp(30px,5vw,52px);margin:6px 0 20px;letter-spacing:3px}
+#ending .et{max-width:640px;font-size:18px;line-height:1.8;text-align:left}
+#ending .et p{margin:0 0 16px}
+#ending .es{max-width:640px;width:100%;text-align:left;margin-top:18px;color:var(--dim);font-size:14px}
+#menu{background:rgba(0,0,0,.75)}
+#menu .menu{display:flex;flex-direction:column;gap:10px;min-width:240px}
+#card{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity 1.2s}
+#card.show{opacity:1}
+#card .c1{font-size:clamp(28px,5vw,48px);font-style:italic;letter-spacing:4px;text-shadow:0 0 24px rgba(169,139,255,.8)}
+#card .c2{margin-top:10px;color:#cfc8ff;letter-spacing:4px;font-size:13px;text-transform:uppercase}
+#fade{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .9s ease;background:radial-gradient(circle,#efeaff 0%,#8f7ad8 45%,#120a24 100%)}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:rgba(224,60,60,.35);transition:opacity .5s}
+#toasts{position:fixed;top:calc(env(safe-area-inset-top) + 60px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:5}
+.toast{background:rgba(10,10,18,.9);border:1px solid var(--line);padding:7px 16px;font-size:14px;letter-spacing:1px;animation:tin .4s ease, tout .6s ease 3.2s forwards}
+.toast.m{border-color:rgba(169,139,255,.5);color:#e2dbff}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}}
+@keyframes tout{to{opacity:0;transform:translateY(-8px)}}
+
+/* Touch controls (shown on touch devices) */
+#touch{position:fixed;inset:0;pointer-events:none}
+.tb{position:absolute;pointer-events:auto;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);color:var(--ink);font:inherit;font-size:16px;display:flex;align-items:center;justify-content:center}
+.tb:active,.tb.on{background:rgba(217,164,65,.3)}
+#tU{left:78px;bottom:136px}#tD{left:78px;bottom:24px}#tL{left:22px;bottom:80px}#tR{left:134px;bottom:80px}
+#tE{right:28px;bottom:74px;width:70px;height:70px;font-size:20px;border-color:var(--amber)}
+#tS{right:112px;bottom:30px;font-size:12px}
+</style>
+</head>
+<body>
+<canvas id="game" width="480" height="270"></canvas>
+
+<div id="hud">
+  <div id="loc"></div>
+  <div id="stab" class="hidden"><span id="stabd"></span><div id="detbar"><div id="detfill"></div></div></div>
+  <div id="hint" class="hidden"></div>
+  <button class="btn-top hidden" id="jbtn">JOURNAL</button>
+  <button class="btn-top hidden" id="mbtn">☰</button>
+</div>
+<div id="toasts"></div>
+<div id="card"><div class="c1"></div><div class="c2"></div></div>
+
+<div id="dialog" class="hidden"><div id="dname"></div><div id="dtext"></div><div id="dchoices"></div><div id="dhint">▸</div></div>
+
+<div id="rewrite" class="hidden"><div id="rw">
+  <h2>Rewrite</h2><h3 id="rwtitle"></h3>
+  <div id="rworig"></div>
+  <div id="rwopts"></div>
+  <div id="rwprev"><div class="pt" style="color:var(--dim)">Choose a line to see where its ripples lead.</div></div>
+  <div id="rwbtns"><button class="bigbtn" id="rwok" disabled>Rewrite</button></div>
+</div></div>
+
+<div id="journal" class="hidden"><div id="jw"></div></div>
+
+<div id="menu" class="screen hidden"><div class="menu">
+  <button class="bigbtn" data-m="resume">Resume</button>
+  <button class="bigbtn ghost" data-m="save">Save</button>
+  <button class="bigbtn ghost" data-m="sound">Sound: On</button>
+  <button class="bigbtn ghost" data-m="title">Return to title</button>
+</div></div>
+
+<div id="title" class="screen">
+  <h1>Echoes of the Unwritten</h1>
+  <div class="tag2">Every memory you mend, the present must pay for</div>
+  <div class="menu">
+    <button class="bigbtn" id="bcont">Continue</button>
+    <button class="bigbtn ghost" id="bnew">New Game</button>
+  </div>
+  <div class="ctrl">Move: WASD / Arrows / click · Interact: E or Space · Sneak: Shift<br>Journal: J · Menu: Esc · Choices: 1–4</div>
+  <div class="seen" id="seen"></div>
+</div>
+
+<div id="ending" class="screen hidden">
+  <div style="color:var(--dim);letter-spacing:5px;font-size:12px;text-transform:uppercase" id="enum"></div>
+  <h1 id="etitle"></h1>
+  <div class="et" id="etext"></div>
+  <div class="es" id="esum"></div>
+  <div style="display:flex;gap:12px;margin:30px 0 60px">
+    <button class="bigbtn" id="eagain">Begin again</button>
+    <button class="bigbtn ghost" id="etitleb">Title</button>
+  </div>
+</div>
+
+<div id="touch" class="hidden">
+  <button class="tb" id="tU">▲</button><button class="tb" id="tD">▼</button>
+  <button class="tb" id="tL">◀</button><button class="tb" id="tR">▶</button>
+  <button class="tb" id="tE">E</button><button class="tb" id="tS">SNEAK</button>
+</div>
+<div id="flash"></div>
+<div id="fade"></div>
+
+<script>
+'use strict';
+/* ==========================================================================
+   0. SMALL UTILITIES
+   ========================================================================== */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+
+/* ==========================================================================
+   1. CANVAS SETUP — low-res buffer scaled up for a crisp pixel look
+   ========================================================================== */
+const TILE = 16, VW = 480, VH = 270;
+const cvs = $('game'), ctx = cvs.getContext('2d');
+const buf = document.createElement('canvas'); buf.width = VW; buf.height = VH;
+const g = buf.getContext('2d');                    // world is drawn here first
+const lc = document.createElement('canvas'); lc.width = VW; lc.height = VH;
+const lg = lc.getContext('2d');                    // darkness / light mask
+ctx.imageSmoothingEnabled = false; g.imageSmoothingEnabled = false;
+function fit() {
+  const s = Math.min(innerWidth / VW, innerHeight / VH);
+  cvs.style.width = Math.floor(VW * s) + 'px'; cvs.style.height = Math.floor(VH * s) + 'px';
+}
+addEventListener('resize', fit); fit();
+
+/* ==========================================================================
+   2. PERSISTENT STATE & SAVE SYSTEM (localStorage)
+   ========================================================================== */
+const SAVE_KEY = 'echoes_unwritten_save_v1', SEEN_KEY = 'echoes_unwritten_endings_v1';
+let S = null; // everything that survives between sessions
+function newState() {
+  return { flags: {}, trust: { mara: 0, tomas: 0, ruth: 0 }, mood: 0, truth: 0, mercy: 0,
+           done: {}, rewrites: [], frags: {}, introDone: false, talked: {} };
+}
+function saveGame(silent) {
+  if (!S) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ S, pos: mode === 'hub' ? { x: player.x, y: player.y } : null }));
+    if (!silent) toast('Progress saved');
+  } catch (e) { toast('Could not save'); }
+}
+function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
+function endingsSeen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || []; } catch (e) { return []; } }
+
+/* ==========================================================================
+   3. MAPS — tile legend
+   ~ sea  S sand  . grass/floor  , cobble  # wall  D door  T tree  L lighthouse
+   = dock  G dock gate  O fountain  F fence  g grave  M the Well  C crate
+   Interiors: W wall  s shelf  k cabinet  d desk  b bed  t table
+   ========================================================================== */
+const HUB_ROWS = [
+  '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+  '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+  '~~~~SSSSS~~~~~~~~~~~~~~~~~~LL~~~',
+  '~~~SSSSSSSS~~~~=====~~~~~SSLLS~~',
+  '~~SSSSSSSSSSSS~~==~~SSSSSSSSSS~~',
+  '~SSS..........SSGGSS......SSS~~~',
+  '~SS..TT....###..,,...###...SS~~~',
+  '~S...TT....###..,,...###....S~~~',
+  '~S.........#D#,,,,,,,#D#....S~~~',
+  '~S..........,,,,,,,,,,,,....S~~~',
+  '~S..####....,,,,,,,,,,,,..T.S~~~',
+  '~S..####,,,,,,,,OO,,,,,,....S~~~',
+  '~S..##D#,,,,,,,,OO,,,,,,..T.S~~~',
+  '~S......,,,,,,,,,,,,,,,,....S~~~',
+  '~S..T........,,,,....FFFFF..S~~~',
+  '~S.......T...,,,,....FgggF..S~~~',
+  '~S...........,,,,....F......S~~~',
+  '~S..T....T...,,,,....Fg.MF..S~~~',
+  '~SS..........,,,,....FFFFF.SS~~~',
+  '~~SSS.....................SS~~~~',
+  '~~~~SSSSSSSSSSSSSSSSSSSSSSS~~~~~',
+  '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'
+];
+const CLINIC_ROWS = [
+  'WWWWWWWWWWWWWWWWWWWWWWWW',
+  'Wssk.......ddd......kssW',
+  'W......................W',
+  'W......................W',
+  'Wbb..bb..bb....bb..bb..W',
+  'W......................W',
+  'W......................W',
+  'Wbb..bb..bb....bb..bb..W',
+  'W......................W',
+  'W......t.........t.....W',
+  'W......................W',
+  'Wbb..bb..bb....bb..bb..W',
+  'W......................W',
+  'W..........DD..........W',
+  'WWWWWWWWWWWWWWWWWWWWWWWW'
+];
+const COUNCIL_ROWS = [
+  'WWWWWWWWWWWWWWWWWWWWWWWW',
+  'Wsss....ssss....ssss...W',
+  'W......................W',
+  'W....tttttttttttttt....W',
+  'W....tttttttttttttt....W',
+  'W......................W',
+  'Wkk................d...W',
+  'W..................d...W',
+  'W....s....s....s.......W',
+  'W......................W',
+  'W..tt..........tt......W',
+  'W......................W',
+  'W......................W',
+  'W..........DD..........W',
+  'WWWWWWWWWWWWWWWWWWWWWWWW'
+];
+function parseMap(rows, interior) {
+  return { w: rows[0].length, h: rows.length, t: rows.map(r => r.split('')), interior: !!interior };
+}
+const SOLID = new Set('~#DTLOFgMCWskdbt'.split(''));
+const OPAQUE = new Set('#DTLCWsk'.split(''));    // blocks a warden's sight
+let map = null;
+function tileAt(tx, ty) { return (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) ? (map.interior ? 'W' : '~') : map.t[ty][tx]; }
+function solidAt(tx, ty) {
+  const c = tileAt(tx, ty);
+  if (c === 'G') return !(mode === 'memory' || S.flags.dockOpen);
+  return SOLID.has(c);
+}
+
+/* Hub variant: the present day, shaped by the player's rewrites */
+const EXTRA_GRAVES = [[26, 14], [27, 14], [27, 15], [26, 17], [27, 17], [26, 19], [24, 19], [22, 19]];
+function buildHub() {
+  const m = parseMap(HUB_ROWS, false);
+  if (S.flags.moreGraves) for (const [x, y] of EXTRA_GRAVES) m.t[y][x] = 'g';
+  m.kind = 'hub'; return m;
+}
+/* Memory variant of the town, seven years ago: no graves, gate open, crates for cover */
+function buildMemTown() {
+  const m = parseMap(HUB_ROWS, false);
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    const c = m.t[y][x];
+    if (c === 'g' || c === 'M') m.t[y][x] = '.';
+    if (c === 'G') m.t[y][x] = ',';
+  }
+  for (const [x, y] of [[14, 9], [19, 12], [24, 9], [20, 6], [25, 8], [10, 13], [18, 16], [8, 9], [22, 11]]) m.t[y][x] = 'C';
+  m.kind = 'memtown'; return m;
+}
+
+/* ==========================================================================
+   4. PALETTES & CHARACTERS
+   ========================================================================== */
+const PAL = {
+  ash:    { coat: '#2f5d62', scarf: '#d9a441', skin: '#e0b48a', hair: '#2b2118' },
+  mara:   { coat: '#6b3a4a', scarf: '#c9c2b8', skin: '#d9a882', hair: '#8f8f8f' },
+  tomas:  { coat: '#5a4a2f', scarf: '#8c2f2f', skin: '#d1a07a', hair: '#3b2a1a' },
+  ruth:   { coat: '#2e2e48', scarf: '#9b8fd1', skin: '#e6c2a0', hair: '#dedede' },
+  ilan:   { coat: '#2a3e5c', scarf: '#e0e0e0', skin: '#cf9f7a', hair: '#c4c4c4' },
+  kaveh:  { coat: '#dcdcdc', scarf: '#3a6a5a', skin: '#b98260', hair: '#1e1e1e' },
+  oren:   { coat: '#3d2b2b', scarf: '#b38b3a', skin: '#e0b090', hair: '#6a5a4a' },
+  fisher: { coat: '#44506a', scarf: '#c27b3a', skin: '#c99670', hair: '#9a9a9a' },
+  mother: { coat: '#5c6b4a', scarf: '#d8cfa8', skin: '#e2b591', hair: '#5a3a22' },
+  guard:  { coat: '#3b3b3b', scarf: '#7a1f1f', skin: '#d4a27c', hair: '#222' }
+};
+const NAMECOL = { Mara: '#d98ba0', Tomas: '#d9a441', Ruth: '#b3a8f0', Ilan: '#9fc4ff', Kaveh: '#9be0c4', Oren: '#e0b070',
+  Clerk: '#d9a441', 'The Well': '#c7b6ff', Ash: '#d9a441' };
+function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = Math.round(lerp(pa >> 16, pb >> 16, t)), gg = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, t)), bl = Math.round(lerp(pa & 255, pb & 255, t));
+  return '#' + ((1 << 24) | (r << 16) | (gg << 8) | bl).toString(16).slice(1);
+}
+function ghostPal(p) { const o = {}; for (const k in p) o[k] = mixHex(p[k], '#a9c4ff', .55); return o; }
+
+/* ==========================================================================
+   5. RUNTIME
+   ========================================================================== */
+let mode = 'title';                // title | hub | memory | ending
+let time = 0;
+const player = { x: 0, y: 0, dir: 0, moving: false, anim: 0, sneak: false, path: null };
+let npcs = [], props = [], wardens = [], frags = [], actors = [];
+let cam = { x: 0, y: 0 };
+let mem = null, memState = null;   // current memory definition + its run-state
+let waveAmp = 0, waveTarget = 0;   // distortion strength (memory look)
+let particles = [];
+let flashT = 0;
+const keys = {};
+let uiLock = false;                // true while a transition is playing
+
+/* ==========================================================================
+   6. AUDIO — fully procedural WebAudio ambience and effects
+   ========================================================================== */
+const AU = { ctx: null, on: true };
+function auInit() {
+  if (AU.ctx) return;
+  try {
+    const A = AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    AU.master = A.createGain(); AU.master.gain.value = AU.on ? .55 : 0; AU.master.connect(A.destination);
+    // Sea: looping brown noise through a low-pass whose gain swells like waves
+    const len = A.sampleRate * 4, nb = A.createBuffer(1, len, A.sampleRate), d = nb.getChannelData(0);
+    let last = 0; for (let i = 0; i < len; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.2; }
+    const sea = A.createBufferSource(); sea.buffer = nb; sea.loop = true;
+    const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600;
+    AU.seaG = A.createGain(); AU.seaG.gain.value = 0;
+    const lfo = A.createOscillator(), lfoG = A.createGain(); lfo.frequency.value = .11; lfoG.gain.value = .18;
+    lfo.connect(lfoG); lfoG.connect(AU.seaG.gain); lfo.start();
+    sea.connect(lp); lp.connect(AU.seaG); AU.seaG.connect(AU.master); sea.start();
+    // Present-day drone
+    AU.hubG = A.createGain(); AU.hubG.gain.value = 0; AU.hubG.connect(AU.master);
+    const dl = A.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 380; dl.connect(AU.hubG);
+    [55, 82.41, 110.3].forEach((f, i) => { const o = A.createOscillator(); o.type = i ? 'triangle' : 'sine'; o.frequency.value = f; const og = A.createGain(); og.gain.value = i ? .05 : .09; o.connect(og); og.connect(dl); o.start(); });
+    // Memory pad: detuned saws, slow filter sweep, plus a delay for a dreamy smear
+    AU.memG = A.createGain(); AU.memG.gain.value = 0;
+    const mf = A.createBiquadFilter(); mf.type = 'lowpass'; mf.frequency.value = 700; mf.Q.value = 4;
+    const mlfo = A.createOscillator(), mlg = A.createGain(); mlfo.frequency.value = .07; mlg.gain.value = 450; mlfo.connect(mlg); mlg.connect(mf.frequency); mlfo.start();
+    const dly = A.createDelay(1.5); dly.delayTime.value = .6; const fb = A.createGain(); fb.gain.value = .45;
+    mf.connect(AU.memG); AU.memG.connect(AU.master); AU.memG.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(AU.master);
+    [220, 261.63, 329.63, 392, 196].forEach(f => [-7, 7].forEach(dt => { const o = A.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = dt; const og = A.createGain(); og.gain.value = .018; o.connect(og); og.connect(mf); o.start(); }));
+    AU.delay = dly;
+    auMode(mode === 'memory' ? 'memory' : 'hub');
+  } catch (e) { AU.ctx = null; }
+}
+function auMode(m) {
+  if (!AU.ctx) return;
+  const t = AU.ctx.currentTime;
+  const set = (node, v) => { node.gain.cancelScheduledValues(t); node.gain.setValueAtTime(node.gain.value, t); node.gain.linearRampToValueAtTime(v, t + 2.2); };
+  set(AU.seaG, m === 'memory' ? .12 : .3); set(AU.hubG, m === 'memory' ? 0 : .5); set(AU.memG, m === 'memory' ? .55 : 0);
+}
+function tone(f, dur, type, vol, slideTo, delay) {
+  if (!AU.ctx || !AU.on) return;
+  const A = AU.ctx, t = A.currentTime + (delay || 0), o = A.createOscillator(), gg = A.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  gg.gain.setValueAtTime(0, t); gg.gain.linearRampToValueAtTime(vol || .15, t + .015); gg.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(gg); gg.connect(AU.master); if (AU.delay) gg.connect(AU.delay); o.start(t); o.stop(t + dur + .05);
+}
+function noise(dur, freq, vol, sweepTo) {
+  if (!AU.ctx || !AU.on) return;
+  const A = AU.ctx, t = A.currentTime, b = A.createBuffer(1, A.sampleRate * dur, A.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1);
+  const s = A.createBufferSource(); s.buffer = b; const f = A.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.5;
+  f.frequency.setValueAtTime(freq, t); if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const gg = A.createGain(); gg.gain.setValueAtTime(0, t); gg.gain.linearRampToValueAtTime(vol, t + dur * .4); gg.gain.linearRampToValueAtTime(0, t + dur);
+  s.connect(f); f.connect(gg); gg.connect(AU.master); s.start(t);
+}
+const SFX = {
+  blip: () => tone(660, .05, 'square', .025),
+  talk: () => tone(300 + Math.random() * 120, .04, 'triangle', .03),
+  chime: () => { [880, 1174.7, 1568].forEach((f, i) => tone(f, 1.6, 'sine', .07, null, i * .09)); },
+  alarm: () => { tone(140, .6, 'sawtooth', .12, 70); tone(147, .6, 'sawtooth', .08, 73); },
+  enter: () => { noise(2.2, 300, .25, 4000); tone(110, 2.5, 'sine', .15, 440); },
+  leave: () => { noise(2, 4000, .2, 200); tone(440, 2.2, 'sine', .12, 110); },
+  rewrite: () => { noise(1.4, 200, .3, 6000); [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 2.4, 'triangle', .06, null, .3 + i * .12)); },
+  step: () => tone(90 + Math.random() * 30, .04, 'sine', .02)
+};
+
+/* ==========================================================================
+   7. UI HELPERS — toasts, transitions, title cards
+   ========================================================================== */
+function toast(msg, memStyle) {
+  const el = document.createElement('div'); el.className = 'toast' + (memStyle ? ' m' : ''); el.textContent = msg;
+  $('toasts').appendChild(el); setTimeout(() => el.remove(), 4000);
+}
+function transition(mid, done) {
+  uiLock = true; const f = $('fade');
+  f.style.opacity = 1; waveTarget = 6;
+  setTimeout(() => { mid && mid(); setTimeout(() => { f.style.opacity = 0; setTimeout(() => { uiLock = false; done && done(); }, 900); }, 350); }, 950);
+}
+function showCard(a, b) {
+  const c = $('card'); c.querySelector('.c1').textContent = a; c.querySelector('.c2').textContent = b;
+  c.classList.add('show'); setTimeout(() => c.classList.remove('show'), 2600);
+}
+function setLoc(a, b) { $('loc').innerHTML = a + (b ? '<b>' + b + '</b>' : ''); }
+
+/* ==========================================================================
+   8. DIALOGUE ENGINE
+   Lines: {n:'Name', t:'text'}  narration: {t:'...'}  choices: {choices:[{t, fn, then:[lines]}]}
+   ========================================================================== */
+const DLG = { active: false, queue: [], typing: false, full: '', shown: 0, choices: null, onEnd: null, sel: 0 };
+function say(lines, onEnd) {
+  DLG.queue = lines.slice(); DLG.onEnd = onEnd || null; DLG.active = true;
+  $('dialog').classList.remove('hidden'); $('dialog').classList.toggle('mem', mode === 'memory');
+  player.path = null; nextLine();
+}
+function nextLine() {
+  $('dchoices').innerHTML = ''; DLG.choices = null;
+  if (!DLG.queue.length) { closeDialog(); return; }
+  const L = DLG.queue.shift();
+  if (L.fn && !L.t && !L.choices) { L.fn(); return nextLine(); }
+  if (L.choices) { renderChoices(L.choices); return; }
+  const nm = L.n || '';
+  $('dname').textContent = nm; $('dname').style.color = NAMECOL[nm] || 'var(--amber)';
+  $('dtext').className = nm ? '' : 'narr';
+  DLG.full = L.t; DLG.shown = 0; DLG.typing = true; $('dtext').textContent = ''; $('dhint').style.visibility = 'hidden';
+  if (L.fn) L.fn();
+}
+function renderChoices(list) {
+  DLG.choices = list; DLG.sel = 0; $('dhint').style.visibility = 'hidden';
+  list.forEach((c, i) => {
+    const b = document.createElement('button'); b.className = 'choice' + (i === 0 ? ' sel' : '');
+    b.innerHTML = '<i>' + (i + 1) + '</i>' + c.t;
+    b.onclick = ev => { ev.stopPropagation(); choose(i); };
+    $('dchoices').appendChild(b);
+  });
+}
+function choose(i) {
+  const c = DLG.choices && DLG.choices[i]; if (!c) return;
+  SFX.blip(); DLG.choices = null; $('dchoices').innerHTML = '';
+  if (c.then) DLG.queue = c.then.concat(DLG.queue);
+  if (c.fn) { const r = c.fn(); if (r === 'hold') return; }
+  if (DLG.active) nextLine();
+}
+function advance() {
+  if (!DLG.active || DLG.choices) return;
+  if (DLG.typing) { DLG.shown = DLG.full.length; return; }
+  SFX.blip(); nextLine();
+}
+function closeDialog() {
+  DLG.active = false; $('dialog').classList.add('hidden');
+  const cb = DLG.onEnd; DLG.onEnd = null; if (cb) cb();
+}
+function updateDialog(dt) {
+  if (!DLG.active || !DLG.typing) return;
+  const before = Math.floor(DLG.shown);
+  DLG.shown += dt * 55;
+  if (Math.floor(DLG.shown) > before && Math.floor(DLG.shown) % 3 === 0) SFX.talk();
+  if (DLG.shown >= DLG.full.length) { DLG.shown = DLG.full.length; DLG.typing = false; $('dhint').style.visibility = 'visible'; }
+  $('dtext').textContent = DLG.full.slice(0, Math.floor(DLG.shown));
+}
+$('dialog').addEventListener('click', advance);
+
+/* ==========================================================================
+   9. MEMORY DEFINITIONS — the heart of the story
+   Each option: kind 'truth' | 'mercy', preview text, effect tags, apply(S), after lines
+   ========================================================================== */
+const MEMS = {
+  m1: {
+    id: 'm1', title: 'The Last Watch', who: 'Ilan Varo', when: 'Seven winters ago — the night of the fire',
+    grave: [22, 15], build: buildMemTown, spawn: [5, 19], night: .62, beam: true,
+    wardens: [
+      { path: [[8, 10], [22, 10]], speed: 24 },
+      { path: [[12, 14], [12, 18], [20, 18], [20, 14]], speed: 20 },
+      { path: [[21, 5], [26, 7], [21, 7]], speed: 21 },
+      { path: [[3, 6], [3, 13]], speed: 18 }
+    ],
+    frags: [
+      { x: 4, y: 8, t: "A child's drawing of the lighthouse, signed 'T., age 9'. The beam is drawn in every colour he owned." },
+      { x: 9, y: 7, t: "Ilan's handwriting, pressed hard into the paper: 'Oil ration cut again. Council says the clinic needs it. Wrote to Oren twice. No reply.'" },
+      { x: 26, y: 11, t: "A delivery slip, damp with fog: 'Lamp oil — 0 barrels. Reallocated by order. Prepared by: clerk A.'" }
+    ],
+    echoes: [
+      { x: 15, y: 13, name: 'Old Fisherman', pal: 'fisher', dir: 3, lines: [{ n: 'Old Fisherman', t: "Light's dimmer tonight. Feels like the sea's leaning in to listen." }, { t: 'He is not speaking to you. He is speaking to a night that already happened.' }] },
+      { x: 11, y: 9, name: 'Mara (younger)', pal: 'mara', dir: 2, lines: [{ n: 'Mara', t: "Tomas! Supper's cold. Tell your father to come down from that tower for once." }, { t: 'She is younger. Her voice has no cracks in it yet.' }] }
+    ],
+    actors: [{ id: 'ilan', name: 'Ilan', x: 26, y: 4, pal: 'ilan', dir: 1 }, { id: 'tomasY', name: 'Tomas', x: 24, y: 5, pal: 'tomas', dir: 2 }],
+    trigger: { x: 25, y: 4.6, r: 30 },
+    scene: [
+      { t: 'The lighthouse breathes above you, enormous and alive. In a few hours it will burn.' },
+      { n: 'Tomas', t: 'You care more about that lamp than you ever cared about us.' },
+      { n: 'Ilan', t: "That lamp is why ships come home. Why you came home, every time you ran off." },
+      { n: 'Tomas', t: "I'm leaving, Dad. The mainland. A real life. Not this… waiting for the sea to take something." },
+      { n: 'Ilan', t: 'Go, then. A keeper who runs from the light was never my son.' },
+      { t: 'The words hang in the air like breath on glass. You can feel the seam in them. You can reach in.' }
+    ],
+    original: 'Go, then. A keeper who runs from the light was never my son.', speaker: 'Ilan',
+    options: [
+      { id: 'keep', kind: 'truth', label: 'Let the words stand.', preview: 'Tomas leaves in anger. Ilan dies alone in the fire. The present stays exactly as it is — but now you have watched it happen.',
+        tags: [['neu', 'Nothing changes'], ['neu', 'Truth +1']], apply: S => {},
+        after: [{ n: 'Tomas', t: 'Fine.' }, { t: 'The door slams. Ilan climbs the stairs alone. Above you, the lamp gutters, starving.' }, { t: 'You leave before the fire. You have seen enough fires.' }] },
+      { id: 'stay', kind: 'truth', line: "Stay. I can't keep this light alone anymore.", preview: 'Tomas stays. When the fire comes he drags his father\'s logbook out of the flames and carries the burns for the rest of his life. The logbook remembers what the town forgot.',
+        tags: [['up', 'Tomas: trust ↑'], ['down', 'Mara: suspicion ↑'], ['neu', 'Unlocks: Council Archive'], ['neu', 'Tomas bears the scars']],
+        apply: S => { S.trust.tomas += 1; S.trust.mara -= 1; S.flags.tomasScarred = 1; S.flags.archiveOpen = 1; S.flags.logbook = 1; },
+        after: [{ n: 'Tomas', t: '…You never say things like that.' }, { n: 'Ilan', t: "I'm saying it now. The oil's low. The nights are long. Stay with me tonight." }, { t: 'Tomas sits on the bottom stair. Hours later, through smoke, he will carry a burning book down those same stairs.' }] },
+      { id: 'bless', kind: 'mercy', line: "I'm proud of you. Go — somewhere the sea can't reach you.", preview: 'Tomas leaves with a blessing instead of a wound. He becomes a shipwright on the mainland, and one spring he comes home to rebuild the dock — and the light.',
+        tags: [['up', 'Tomas: trust ↑↑'], ['up', 'Mara: trust ↑'], ['up', 'Town mood ↑'], ['neu', 'Unlocks: The Dock'], ['neu', 'Lighthouse rebuilt']],
+        apply: S => { S.trust.tomas += 2; S.trust.mara += 1; S.mood += 1; S.flags.dockOpen = 1; S.flags.lightRebuilt = 1; },
+        after: [{ n: 'Tomas', t: "…Dad?" }, { n: 'Ilan', t: 'Go on. Write to your mother. Come home when you want to, not when you have to.' }, { t: 'Tomas walks away lighter than he arrived. The fire will still come tonight. But it will not follow him.' }] },
+      { id: 'oil', kind: 'truth', hidden: true, line: "The oil's been cut. If this light fails, it's the Council's doing. Tell your mother.", preview: 'Tomas carries his father\'s accusation home. Seven years of grief harden into a grievance — against the Council, and against Ruth.',
+        tags: [['up', 'Mara: trust ↑'], ['down', 'Ruth: suspicion ↑↑'], ['down', 'Town mood ↓'], ['neu', 'Unlocks: Council Archive']],
+        apply: S => { S.trust.mara += 1; S.trust.ruth -= 2; S.mood -= 1; S.flags.councilExposed = 1; S.flags.archiveOpen = 1; },
+        after: [{ n: 'Tomas', t: "Cut? By who?" }, { n: 'Ilan', t: 'By people who had to choose. Tell your mother. Someone should know, if…' }, { t: 'He does not finish. He will never finish. But this time, the sentence leaves the tower.' }] }
+    ]
+  },
+
+  m2: {
+    id: 'm2', title: 'The Fever Ledger', who: 'Dr. Kaveh Sorran', when: 'Seven winters ago — a month before the fire',
+    grave: [23, 15], build: () => { const m = parseMap(CLINIC_ROWS, true); m.kind = 'clinic'; return m; }, spawn: [12, 12], night: .42,
+    wardens: [{ path: [[2, 3], [21, 3]], speed: 22 }, { path: [[21, 6], [2, 6]], speed: 24 }, { path: [[3, 9], [20, 9], [20, 10], [3, 10]], speed: 20 }],
+    frags: [
+      { x: 2, y: 9, t: 'A fever chart. Eleven names. Three crossed out. The handwriting grows smaller as the list grows longer.' },
+      { x: 21, y: 5, t: "Kaveh's note: 'Quinine from the mainland, 40 crowns. Treasury holds 12. The lighthouse fund holds 30.'" },
+      { x: 17, y: 12, t: "A sketch tucked into a ledger: a young clerk, sleeves ink-stained. Labelled only: 'A. — knows how to make numbers quiet.'" }
+    ],
+    echoes: [
+      { x: 6, y: 8, name: 'A mother', pal: 'mother', dir: 3, lines: [{ n: 'A mother', t: "He's so warm. The doctor says by Sunday we'll know." }, { t: 'She is holding a hand you cannot see. You hope it is still warm, wherever it is now.' }] }
+    ],
+    sick: [[1, 4], [5, 4], [9, 4], [15, 7], [19, 7], [1, 11], [9, 11], [16, 11], [20, 4]],
+    actors: [{ id: 'kaveh', name: 'Kaveh', x: 11, y: 2, pal: 'kaveh', dir: 2 }, { id: 'oren', name: 'Oren', x: 13.4, y: 2, pal: 'oren', dir: 1 }],
+    trigger: { x: 12, y: 2.4, r: 30 },
+    scene: [
+      { t: 'The clinic smells of vinegar and wet wool. Somewhere, a child is counting breaths out loud.' },
+      { n: 'Oren', t: "Kaveh, the treasury is empty. I can't conjure medicine out of fog." },
+      { n: 'Kaveh', t: "Then don't conjure it. Move it." },
+      { n: 'Oren', t: 'From where?' },
+      { n: 'Kaveh', t: "Take it from the lighthouse. Ships can wait. Children can't." },
+      { t: 'Ink and fever and a decision, folded into one breath. The seam is right there.' }
+    ],
+    original: "Take it from the lighthouse. Ships can wait. Children can't.", speaker: 'Kaveh',
+    options: [
+      { id: 'keep', kind: 'truth', label: 'Let the words stand.', preview: 'The oil money buys quinine. Most of the children live. A month later the lamp runs dry, and Ilan\'s lighthouse burns.',
+        tags: [['neu', 'Nothing changes'], ['neu', 'Truth +1']], apply: S => {},
+        after: [{ n: 'Oren', t: '…I will need a clerk to make it quiet.' }, { t: 'Somewhere a pen is already waiting for a hand. You try not to think whose.' }] },
+      { id: 'wages', kind: 'mercy', line: 'Take it from my wages. Leave the light burning.', preview: 'Kaveh empties his own pockets. The quinine comes and the lamp never runs dry. The fire still happens — but now it was only an accident. Kaveh dies poor, and the town names the clinic after him.',
+        tags: [['up', 'Ruth: trust ↑'], ['up', 'Town mood ↑'], ['neu', 'Unlocks: Kaveh House'], ['neu', 'The fire becomes "just an accident"']],
+        apply: S => { S.trust.ruth += 1; S.mood += 1; S.flags.clinicOpen = 1; S.flags.fireAccident = 1; },
+        after: [{ n: 'Oren', t: "Kaveh. That's everything you have." }, { n: 'Kaveh', t: "Then it's finally worth something." }, { t: 'The ledger closes without a single quiet number in it.' }] },
+      { id: 'vote', kind: 'truth', line: 'Put it to the town. Let them choose between their ships and their children.', preview: 'The town votes. They choose the children — but every family remembers raising its hand. The guilt is shared, and shared guilt sours.',
+        tags: [['up', 'Mara: trust ↑'], ['down', 'Ruth: trust ↓'], ['down', 'Town mood ↓']],
+        apply: S => { S.trust.mara += 1; S.trust.ruth -= 1; S.mood -= 1; S.flags.townVoted = 1; },
+        after: [{ n: 'Oren', t: "A vote. They'll hate us either way." }, { n: 'Kaveh', t: "Better they hate us with their eyes open." }] },
+      { id: 'ash', kind: 'truth', hidden: true, line: "There's a clerk who can make the numbers quiet. Ask for Ash.", preview: 'Kaveh speaks your name into the past. The present remembers it: a clerk named Ash arranged the transfer. People begin to look at you differently.',
+        tags: [['down', 'Ruth: suspicion ↑'], ['down', 'Tomas: suspicion ↑'], ['neu', 'Reveals: your name in the ledger']],
+        apply: S => { S.trust.ruth -= 1; S.trust.tomas -= 1; S.flags.ashKnown = 1; },
+        after: [{ n: 'Oren', t: 'Ash. The quiet one. Yes. Send for him.' }, { t: 'Your own name, spoken by a dead man, in a room that no longer exists. It sounds like a door closing.' }] }
+    ]
+  },
+
+  m3: {
+    id: 'm3', title: 'The Signature', who: 'Oren Hale', when: 'Seven winters ago — the council chamber, after midnight',
+    grave: [24, 15], build: () => { const m = parseMap(COUNCIL_ROWS, true); m.kind = 'council'; return m; }, spawn: [12, 12], night: .5,
+    wardens: [{ path: [[3, 2], [20, 2], [20, 5], [3, 5]], speed: 24 }, { path: [[2, 9], [21, 9]], speed: 26 }, { path: [[7, 11], [7, 12], [17, 12], [17, 11]], speed: 20 }],
+    frags: [
+      { x: 2, y: 7, t: 'Minutes of a meeting nobody else attended. Only two chairs are warm.' },
+      { x: 22, y: 2, t: "Oren's unsent letter to Ruth: 'If they ask, say it was me. The boy at the desk would carry it worse than I can.'" },
+      { x: 22, y: 9, t: 'An ink stain on the clerk\'s chair. The ink is the same blue as the stain on your own sleeve — the one that never washed out.' }
+    ],
+    echoes: [
+      { x: 4, y: 11, name: 'Night watchman', pal: 'guard', dir: 2, lines: [{ n: 'Night watchman', t: "Councilman's still in there with the clerk boy. Lamp oil, they said. Not my business." }] }
+    ],
+    actors: [{ id: 'oren', name: 'Oren', x: 12, y: 2, pal: 'oren', dir: 0 }, { id: 'clerk', name: 'Clerk', x: 20.4, y: 6.6, pal: 'ash', dir: 1 }],
+    trigger: { x: 12, y: 2.3, r: 30 },
+    scene: [
+      { t: 'The council chamber. Candle smoke. The scratch of a nib that has been writing for hours.' },
+      { t: 'At the side desk, a young clerk looks up. You know that face. You have worn it every morning for seven years.' },
+      { n: 'Clerk', t: "It's done, sir. The lighthouse fund is moved. No one will see it unless they know exactly where to look." },
+      { n: 'Oren', t: 'Someone will have to sign it.' },
+      { n: 'Oren', t: "Put my name on it. Not the clerk's. The boy has a whole life left." },
+      { t: 'This is the moment you have spent seven years not remembering. Your own past, holding still, waiting for your hand.' }
+    ],
+    original: "Put my name on it. Not the clerk's. The boy has a whole life left.", speaker: 'Oren',
+    options: [
+      { id: 'keep', kind: 'truth', label: 'Let him protect you.', preview: 'Oren takes the blame and carries it to his grave. You remain the quiet clerk no one suspects — a mercy you never asked for and never repaid.',
+        tags: [['neu', 'Nothing changes'], ['neu', 'Truth +1']], apply: S => {},
+        after: [{ n: 'Clerk', t: 'Sir… thank you.' }, { n: 'Oren', t: "Don't thank me. Remember it. That's harder." }] },
+      { id: 'name', kind: 'truth', line: "Put the clerk's name on it. The truth should have a face.", preview: "Your name goes on the order. Oren's is cleared, and Ruth can finally grieve him without shame. Everyone else now knows whose hand emptied the lamp.",
+        tags: [['up', 'Ruth: trust ↑↑'], ['down', 'Mara: trust ↓↓'], ['down', 'Tomas: trust ↓'], ['neu', 'Your name on the order']],
+        apply: S => { S.trust.ruth += 2; S.trust.mara -= 2; S.trust.tomas -= 1; S.flags.ashNamed = 1; },
+        after: [{ n: 'Oren', t: "…You're certain?" }, { n: 'Clerk', t: "It was my hand, sir. Let it be my name." }, { t: 'The young clerk signs. His fingers do not shake. Yours do.' }] },
+      { id: 'burn', kind: 'mercy', line: "Burn the order. We'll find another way.", preview: 'The fund is never moved. The lamp never runs dry. But the quinine never comes — and the fever takes eleven children that winter. The fire still finds the lighthouse. No one is to blame. Everyone grieves.',
+        tags: [['up', 'Ruth: trust ↑'], ['up', 'Mara: trust ↑'], ['down', 'Town mood ↓↓'], ['down', 'More graves']],
+        apply: S => { S.trust.ruth += 1; S.trust.mara += 1; S.mood -= 2; S.flags.moreGraves = 1; },
+        after: [{ n: 'Oren', t: 'Another way. Yes. There is always another way.' }, { t: 'The paper curls in the candle. Somewhere across town, eleven small fevers climb, unanswered.' }] },
+      { id: 'both', kind: 'truth', hidden: true, line: 'Sign both names. We decided this together.', preview: 'Both names on the order. The blame is halved, and so is the hiding. Ruth and you share a grief that finally has a shape.',
+        tags: [['up', 'Ruth: trust ↑'], ['up', 'Town mood ↑'], ['neu', 'Both names on the order']],
+        apply: S => { S.trust.ruth += 1; S.mood += 1; S.flags.ashNamed = 1; S.flags.shared = 1; },
+        after: [{ n: 'Oren', t: 'Together, then. God help us both.' }, { t: 'Two signatures, one under the other. The ink dries the same colour.' }] }
+    ]
+  }
+};
+const MEM_ORDER = ['m1', 'm2', 'm3'];
+function memAvailable(id) { const i = MEM_ORDER.indexOf(id); return i === 0 || !!S.done[MEM_ORDER[i - 1]]; }
+
+/* ==========================================================================
+   10. PRESENT-DAY CHARACTERS — dialogue reacts to every rewrite
+   ========================================================================== */
+function talkMara() {
+  const f = S.flags, L = [];
+  if (!S.done.m1) {
+    L.push({ n: 'Mara', t: 'Seven winters, and I still set out two cups.' },
+      { n: 'Mara', t: 'Ilan kept that light for thirty years. The night it burned, he was alone. Our son had left him.' },
+      { n: 'Mara', t: "They say you can walk where the dead have been, Keeper. If that's true… tell me he wasn't afraid." });
+    return L;
+  }
+  if (f.tomasScarred) L.push({ n: 'Mara', t: "Tomas has carried those burns since the fire. Since he stayed. …Hasn't he?" }, { n: 'Mara', t: 'Every time I look at his hands it feels new. Like a grief that forgot to age. What did you do?' });
+  else if (f.lightRebuilt) L.push({ n: 'Mara', t: 'Do you see it? The light. Tomas came home and rebuilt it, board by board.' }, { n: 'Mara', t: "Ilan blessed him before he left. I remember it now. I'm sure I remember it." });
+  else if (f.councilExposed) L.push({ n: 'Mara', t: "Ilan's last words, carried home by our son: 'The oil's been cut.' Seven years I didn't know. Now I can't stop knowing." }, { n: 'Mara', t: "Ruth sits on that council. She'll answer for it, Keeper. Someone has to." });
+  else L.push({ n: 'Mara', t: 'You went in. I can see it on you, like salt on a coat.' }, { n: 'Mara', t: "Nothing's changed, has it? Good. …I think good." });
+  if (S.done.m2) {
+    if (f.fireAccident) L.push({ n: 'Mara', t: 'Kaveh gave his own wages so the lamp would stay full. So it was only fire, in the end. Only fire. I keep saying it.' });
+    else if (f.townVoted) L.push({ n: 'Mara', t: 'I raised my hand that night, you know. For the children. Against my own husband\'s light. Everyone did.' });
+    else if (f.ashKnown) L.push({ n: 'Mara', t: 'People are saying a clerk moved the oil money. A clerk named Ash.' }, { n: 'Mara', t: "…That's a common enough name. Isn't it?" });
+  }
+  if (S.done.m3) {
+    if (f.shared) L.push({ n: 'Mara', t: "Two names on the order. Oren's, and yours. I don't know whether to curse you or set out a third cup." });
+    else if (f.ashNamed) L.push({ n: 'Mara', t: 'Your name is on the order. Yours.' }, { n: 'Mara', t: "Don't. Don't come closer. I need the sea between us for a while." });
+    else if (f.moreGraves) L.push({ n: 'Mara', t: 'The lamp never ran dry. It burned anyway. Ilan died anyway. And eleven little graves on the hill.' }, { n: 'Mara', t: "I don't know what that trade is called." });
+    else L.push({ n: 'Mara', t: "Oren's name on the order. Always Oren. …It's easier to hate the dead. They don't flinch." });
+  }
+  return L;
+}
+function talkTomas() {
+  const f = S.flags, L = [];
+  if (!S.done.m1) {
+    L.push({ n: 'Tomas', t: 'Don\'t. I know what they say. That I left him to burn.' },
+      { n: 'Tomas', t: "I was nineteen. He said I wasn't his son. Then he died before I could prove him wrong." });
+    return L;
+  }
+  if (f.tomasScarred) L.push({ n: 'Tomas', t: 'I stayed. I pulled his logbook out of the fire. The skin of my hands came away with the cover.' }, { n: 'Tomas', t: "It's in the Council Archive now. Pages and pages about oil that never came." });
+  else if (f.lightRebuilt) L.push({ n: 'Tomas', t: 'Keeper! Come see the light some night. I rebuilt the lens from his old drawings.' }, { n: 'Tomas', t: "Dad told me to go where the sea couldn't reach me. Funny. I came back to it anyway." });
+  else if (f.councilExposed) L.push({ n: 'Tomas', t: "Mum's at war with the Council. Maybe she should be." }, { n: 'Tomas', t: 'He told me about the oil, that night. I carried it like a stone for seven years.' });
+  else L.push({ n: 'Tomas', t: 'I dreamed of him last night. Same words. Always the same words.' });
+  if (S.done.m2) {
+    if (f.ashKnown) L.push({ n: 'Tomas', t: "Kaveh's ledger. 'Ask for Ash.' You want to explain that, Keeper?" });
+    else if (f.fireAccident) L.push({ n: 'Tomas', t: "Kaveh House is open now. Free medicine. Feels like an apology from someone who never owed one." });
+    else if (f.townVoted) L.push({ n: 'Tomas', t: 'Every house in Vell voted to let the light go dark. Including ours. Nobody says it out loud.' });
+  }
+  if (S.done.m3) {
+    if (f.shared) L.push({ n: 'Tomas', t: "Both names. I don't know what to do with that. Maybe nothing. Maybe that's the point." });
+    else if (f.ashNamed) L.push({ n: 'Tomas', t: 'You. Your hand moved the oil. My father burned in the dark because of a number you made quiet.' });
+    else if (f.moreGraves) L.push({ n: 'Tomas', t: 'I helped dig the new graves. Eleven. I stopped counting the shovels.' });
+    else L.push({ n: 'Tomas', t: 'Oren took it all to his grave. Brave, or a coward. I go back and forth.' });
+  }
+  return L;
+}
+function talkRuth() {
+  const f = S.flags, L = [];
+  if (!S.done.m1) {
+    L.push({ n: 'Ruth', t: 'My husband Oren signed the order that emptied the lamp. He died the winter after. The doctor called it a tired heart.' },
+      { n: 'Ruth', t: "I let the town hate his name. Better his than mine. Better the dead than the living." },
+      { n: 'Ruth', t: "Be careful in that Well, Keeper. The past is not a room. It's a load-bearing wall." });
+    return L;
+  }
+  if (f.councilExposed) L.push({ n: 'Ruth', t: "Mara is repeating Ilan's last words in the square. Someone gave the past a voice. Was it you?" });
+  else if (f.tomasScarred) L.push({ n: 'Ruth', t: 'Tomas brought a burned logbook to the Archive. I unlocked it for him. Some doors only open from the inside.' });
+  else if (f.lightRebuilt) L.push({ n: 'Ruth', t: "The new light keeps me awake. I don't mind. It's a good kind of awake." });
+  else L.push({ n: 'Ruth', t: 'You look tired. The dead are heavy, even secondhand.' });
+  if (S.done.m2) {
+    if (f.fireAccident) L.push({ n: 'Ruth', t: 'Kaveh paid for the medicine himself. Oren never had to sign anything that winter… So why do I still dream of signatures?' });
+    else if (f.townVoted) L.push({ n: 'Ruth', t: "The town voted. Everyone's guilty, so no one is. It's a very quiet kind of poison." });
+    else if (f.ashKnown) L.push({ n: 'Ruth', t: "There was a clerk in Oren's office. Ash. I had almost forgotten. I don't think I was meant to remember." });
+  }
+  if (S.done.m3) {
+    if (f.shared) L.push({ n: 'Ruth', t: 'Two names. A weight carried by two is still a weight. But it can be carried.' });
+    else if (f.ashNamed) L.push({ n: 'Ruth', t: "Oren's name is clean. Yours isn't. Thank you. …And I hate you a little, for making me grateful." });
+    else if (f.moreGraves) L.push({ n: 'Ruth', t: 'The order was never signed. Oren grew old, ashamed of nothing. And still I visit eleven graves.' });
+    else L.push({ n: 'Ruth', t: 'Oren protected someone. I always knew. I never asked who. Perhaps I should have.' });
+  }
+  return L;
+}
+function hubNPCs() {
+  const f = S.flags;
+  return [
+    { id: 'mara', name: 'Mara', x: 12, y: 9.3, pal: 'mara', dir: 0, talk: talkMara },
+    f.lightRebuilt ? { id: 'tomas', name: 'Tomas', x: 17, y: 3.4, pal: 'tomas', dir: 0, talk: talkTomas }
+      : f.tomasScarred ? { id: 'tomas', name: 'Tomas', x: 8, y: 13.3, pal: 'tomas', dir: 1, talk: talkTomas }
+      : { id: 'tomas', name: 'Tomas', x: 25, y: 5.3, pal: 'tomas', dir: 2, talk: talkTomas },
+    { id: 'ruth', name: 'Ruth', x: f.tomasScarred ? 10 : 9, y: 14.3, pal: 'ruth', dir: 1, talk: talkRuth }
+  ];
+}
+
+/* Present-day objects you can examine */
+function hubProps() {
+  const f = S.flags, P = [];
+  P.push({ x: 12, y: 8, name: "Mara's house", use: () => say([{ t: 'A wind chime of sea glass turns above the door, though there is no wind. Two cups on the sill.' }]) });
+  P.push({ x: 22, y: 8, name: 'Old clinic', use: () => say(f.clinicOpen
+    ? [{ t: 'A hand-painted sign: KAVEH HOUSE — MEDICINE FOR ANYONE WHO KNOCKS.' }, { t: "Inside, a portrait of a tired man in a white coat. Someone keeps fresh heather beneath it." }]
+    : [{ t: 'Boarded since the fever winter. Someone has scratched eleven tally marks into the door frame.' }]) });
+  P.push({ x: 6, y: 12, name: 'Council Archive', use: () => say(f.archiveOpen
+    ? [{ t: 'The Archive door stands unlocked. Inside: shelves of ledgers, and a burned logbook under glass.' },
+       { t: "'Fuel reallocation. Authorised: O. Hale. Prepared by: clerk A.' The 'A.' has been underlined by someone, twice." }]
+    : [{ t: 'The Council Archive. Locked. A brass plaque: WHAT IS WRITTEN IS KEPT.' }]) });
+  P.push({ x: 16, y: 11, name: 'Fountain', use: () => say([{ t: S.mood >= 1 ? 'Coins glint in the water. Someone has been wishing again.' : S.mood <= -1 ? 'The water is still and grey. Nobody has wished here in a long time.' : 'Your reflection looks back. It seems to be waiting for you to decide something.' }]) });
+  P.push({ x: 27, y: 3, name: 'Lighthouse', use: () => say(f.lightRebuilt
+    ? [{ t: 'The lighthouse stands again, new timber over old stone. Its beam sweeps the fog like a slow, patient hand.' }]
+    : [{ t: 'The lighthouse ruin. Charred stone, a staircase that ends in sky. Gulls refuse to land on it.' }]) });
+  if (!f.dockOpen) for (const gx of [16, 17]) P.push({ x: gx, y: 5, name: 'Dock gate', use: () => say([{ t: 'The dock gate is chained. Beyond it, the pier rots quietly into the sea.' }]) });
+  else P.push({ x: 16, y: 3, name: "Tomas's boat", use: () => say([{ t: "A half-built boat on the new dock. On its prow, carved and painted: ILAN." }]) });
+  // Graves & the Well
+  P.push({ x: 22, y: 15, name: 'Grave of Ilan Varo', use: () => graveUse('m1') });
+  P.push({ x: 23, y: 15, name: 'Grave of Kaveh Sorran', use: () => graveUse('m2') });
+  P.push({ x: 24, y: 15, name: 'Grave of Oren Hale', use: () => graveUse('m3') });
+  P.push({ x: 22, y: 17, name: 'Unmarked grave', use: unmarkedUse });
+  P.push({ x: 24, y: 17, name: 'The Well of Echoes', use: wellUse });
+  if (f.moreGraves) P.push({ x: 26, y: 14, name: 'New graves', use: () => say([{ t: 'Eleven small stones, all dated the same winter. Children\'s names. Someone has left a wooden toy boat on each.' }]) });
+  return P;
+}
+const EPITAPH = { m1: "ILAN VARO — KEEPER OF THE VELL LIGHT. 'The sea returns what it borrows.'", m2: "DR. KAVEH SORRAN — 'He counted every breath.'", m3: "OREN HALE — COUNCILMAN. The inscription has been scratched away and carved again, more than once." };
+function graveUse(id) {
+  const m = MEMS[id];
+  if (S.done[id]) return say([{ t: EPITAPH[id] }, { t: 'You have already rewritten this memory. The stone is warm, as if someone just stood up from it.' }]);
+  if (!memAvailable(id)) return say([{ t: EPITAPH[id] }, { t: 'The memory here is sealed tight. Another must be walked first.' }]);
+  say([{ t: EPITAPH[id] }, { t: '"' + m.title + '." ' + m.when + '.' },
+    { choices: [{ t: 'Enter the memory', fn: () => { closeDialog(); enterMemory(id); return 'hold'; } }, { t: 'Not yet' }] }]);
+}
+function unmarkedUse() {
+  if (MEM_ORDER.every(id => S.done[id])) return finalChoice();
+  say([{ t: 'No name. The stone is newer than the others, though no one in Vell remembers a burial.' }, { t: 'When you touch it, a little old ink comes away on your fingers.' }]);
+}
+function wellUse() {
+  if (MEM_ORDER.every(id => S.done[id])) return finalChoice();
+  const next = MEM_ORDER.find(id => !S.done[id] && memAvailable(id));
+  say([{ t: 'The Well of Echoes. The water does not reflect the sky. It reflects whoever is grieving nearest to it.' },
+    { n: 'The Well', t: next ? 'Walk with ' + MEMS[next].who + '. Their stone is warm.' : 'Rest, Keeper.' }]);
+}
+
+/* ==========================================================================
+   11. MAP LOADING — hub & memories
+   ========================================================================== */
+function tileCenter(tx, ty) { return { x: tx * TILE + 8, y: ty * TILE + 8 }; }
+function loadHub(pos) {
+  mode = 'hub'; mem = null; memState = null; map = buildHub();
+  npcs = hubNPCs().map(n => Object.assign(n, { x: n.x * TILE + 8, y: n.y * TILE + 8 })); props = hubProps(); wardens = []; frags = []; actors = [];
+  const p = pos || tileCenter(23, 16); player.x = p.x; player.y = p.y; player.dir = 0; player.path = null;
+  waveTarget = 0; particles = [];
+  setLoc('Vell', 'The present'); $('stab').classList.add('hidden');
+  $('jbtn').classList.remove('hidden'); $('mbtn').classList.remove('hidden');
+  auMode('hub');
+}
+function enterMemory(id) {
+  if (uiLock) return;
+  SFX.enter();
+  transition(() => {
+    mem = MEMS[id]; mode = 'memory'; map = mem.build();
+    npcs = []; props = [];
+    actors = mem.actors.map(a => Object.assign({}, a, { x: a.x * TILE + 8, y: a.y * TILE + 12 }));
+    const echoes = (mem.echoes || []).map(e => ({ id: 'echo', name: e.name, x: e.x * TILE + 8, y: e.y * TILE + 12, pal: e.pal, dir: e.dir, ghost: true, talk: () => e.lines }));
+    npcs = echoes;
+    frags = mem.frags.map((f, i) => ({ i, x: f.x * TILE + 8, y: f.y * TILE + 8, t: f.t, got: (S.frags[id] || []).includes(i) }));
+    wardens = mem.wardens.map(w => { const s = tileCenter(w.path[0][0], w.path[0][1]); return { x: s.x, y: s.y, path: w.path, pi: 1, speed: w.speed, ang: 0, pause: 0, look: 0 }; });
+    memState = { stability: 3, det: 0, scene: false, grace: 2.5 };
+    const sp = tileCenter(mem.spawn[0], mem.spawn[1]); player.x = sp.x; player.y = sp.y; player.dir = 3; player.path = null;
+    waveTarget = 1.4; particles = [];
+    setLoc('Memory', mem.title); $('stab').classList.remove('hidden'); updateStab();
+    auMode('memory');
+  }, () => { showCard(mem.title, mem.when); toast('Find the moment. Avoid the Wardens. Shift to sneak.', true); });
+}
+function exitMemory(completed, before) {
+  SFX.leave();
+  transition(() => { loadHub(tileCenter(23, 16)); }, () => {
+    if (!completed) { toast('The memory rejected you. You can try again.', true); return; }
+    toast('The present has shifted.', true);
+    // report trust changes
+    for (const k of ['mara', 'tomas', 'ruth']) {
+      const d = S.trust[k] - before[k]; if (d) toast(k[0].toUpperCase() + k.slice(1) + (d > 0 ? ' — trust ' + '↑'.repeat(d) : ' — suspicion ' + '↑'.repeat(-d)));
+    }
+    if (MEM_ORDER.every(m => S.done[m])) setTimeout(() => toast('The Well hums. The unmarked grave is waiting.', true), 1500);
+    else setTimeout(() => toast('Open your Journal (J) to see the ripples.'), 1200);
+    saveGame(true);
+  });
+}
+function updateStab() {
+  $('stabd').innerHTML = 'STABILITY ' + [0, 1, 2].map(i => '<span class="d' + (i < memState.stability ? ' on' : '') + '"></span>').join('');
+}
+
+/* ==========================================================================
+   12. REWRITE SYSTEM
+   ========================================================================== */
+let rwSel = -1;
+function openRewrite() {
+  const m = mem, got = (S.frags[m.id] || []).length;
+  $('rwtitle').textContent = m.title + ' — ' + m.who;
+  $('rworig').innerHTML = '<span style="color:var(--dim);font-size:13px;letter-spacing:2px">' + m.speaker.toUpperCase() + ' SAID</span><br>"' + m.original + '"';
+  const box = $('rwopts'); box.innerHTML = ''; rwSel = -1;
+  m.options.forEach((o, i) => {
+    const b = document.createElement('button'); b.className = 'opt';
+    const locked = o.hidden && got < 3;
+    b.disabled = locked;
+    const txt = locked ? '<span style="color:var(--dim)">??? — find all three echoes in this memory (' + got + '/3)</span>'
+      : (o.line ? '"' + o.line + '"' : '<span style="color:var(--dim)">' + o.label + '</span>');
+    b.innerHTML = '<span class="k">' + (i + 1) + '</span><span>' + txt + (locked ? '' : '<span class="tag ' + o.kind + '">' + o.kind.toUpperCase() + '</span>') + '</span>';
+    b.onclick = () => selectRewrite(i);
+    box.appendChild(b);
+  });
+  $('rwprev').innerHTML = '<div class="pt" style="color:var(--dim)">Choose a line to see where its ripples lead.</div>';
+  $('rwok').disabled = true; $('rwok').textContent = 'Rewrite';
+  $('rewrite').classList.remove('hidden');
+}
+function selectRewrite(i) {
+  const o = mem.options[i], got = (S.frags[mem.id] || []).length;
+  if (!o || (o.hidden && got < 3)) return;
+  rwSel = i; SFX.blip();
+  [...$('rwopts').children].forEach((c, k) => c.classList.toggle('sel', k === i));
+  $('rwprev').innerHTML = '<div style="font-size:12px;letter-spacing:3px;color:var(--mem);margin-bottom:6px">CONSEQUENCE PREVIEW</div><div class="pt">' + o.preview + '</div><div class="fx">' +
+    o.tags.map(t => '<span class="' + t[0] + '">' + t[1] + '</span>').join('') + '</div>';
+  $('rwok').disabled = false; $('rwok').textContent = o.id === 'keep' ? 'Let it stand' : 'Rewrite';
+}
+function confirmRewrite() {
+  if (rwSel < 0) return;
+  const o = mem.options[rwSel], m = mem;
+  $('rewrite').classList.add('hidden');
+  const before = Object.assign({}, S.trust);
+  S.done[m.id] = o.id; if (o.kind === 'truth') S.truth++; else S.mercy++;
+  o.apply(S);
+  for (const k in S.trust) S.trust[k] = clamp(S.trust[k], -3, 3);
+  S.mood = clamp(S.mood, -3, 3);
+  S.rewrites.forEach(r => r.isNew = false);
+  S.rewrites.push({ mem: m.title, who: m.who, line: o.line || o.label, keep: o.id === 'keep', original: m.original, kind: o.kind, tags: o.tags.map(t => t[1]), isNew: true });
+  if (o.id !== 'keep') { SFX.rewrite(); waveTarget = 5; flashT = 0; $('dtext').textContent = ''; }
+  const intro = o.id === 'keep' ? [] : [{ t: 'You reach into the sentence. It gives, like wet clay. When ' + m.speaker + ' speaks again, the words are new.' }, { n: m.speaker, t: o.line }];
+  setTimeout(() => { waveTarget = 1.4; say(intro.concat(o.after), () => exitMemory(true, before)); }, o.id === 'keep' ? 50 : 900);
+}
+$('rwok').onclick = confirmRewrite;
+
+/* ==========================================================================
+   13. ENDINGS
+   ========================================================================== */
+function finalChoice() {
+  say([
+    { t: 'The Well is no longer still. Light rises from it like breath on a cold morning.' },
+    { n: 'The Well', t: 'Three lives rewritten. Three presents, sewn together with your thread.' },
+    { n: 'The Well', t: 'One memory remains: the grave without a name. It has always been yours, Keeper.' },
+    { n: 'The Well', t: 'What will you do with the hand that moved the oil?' },
+    { choices: [
+      { t: 'Seal the Well. Let the present stand as it is.', fn: () => { closeDialog(); ending('seal'); return 'hold'; } },
+      { t: 'Enter the unmarked memory. Unwrite myself.', fn: () => { closeDialog(); ending('erase'); return 'hold'; } },
+      { t: 'Walk back to the square. Tell them everything.', fn: () => { closeDialog(); ending('confess'); return 'hold'; } },
+      { t: 'Not yet.' }
+    ] }
+  ]);
+}
+const ENDINGS = {
+  salt: { title: 'The Salt of Truth', text: [
+    'You lay your hand on the water and it goes dark and ordinary, the way water is supposed to be.',
+    'Vell is not kind to you after that, and it is not always kind to itself. But every grief in it is real. Nobody mourns a thing that did not happen; nobody is grateful for a mercy that was secretly a lie.',
+    'Some evenings you walk past the Archive and read your own handwriting through the glass. It no longer looks like a stranger\'s.',
+    'The fog still comes in like it has somewhere to be. You have decided, finally, to be somewhere too.'] },
+  fiction: { title: 'The Gentle Fiction', text: [
+    'You seal the Well, and with it the version of Vell that hurt the most.',
+    'The town you leave behind is softer than the one you found. People smile more easily. They remember blessings that were never given and forgive things that were never quite done.',
+    'Only you remember the seams. At night you can feel them, like stitches under a bandage, and you wonder whether a kindness built on a lie is still a kindness.',
+    'You decide it is. Most nights.'] },
+  unwritten: { title: 'The Unwritten', text: [
+    'You step into the last memory: a young clerk at a desk, a pen, a quiet number. You do not change the number. You change the clerk.',
+    'He was never hired. He took the boat to the mainland instead. Somebody else moved the oil — or nobody did; the past rearranges itself around the hole you leave, the way the sea closes over a stone.',
+    'In Vell, Mara sets out two cups. Tomas fixes nets. Ruth tends a grave. None of them can say why they sometimes stop mid-sentence, as if listening for a name.',
+    'The Well of Echoes is quiet now. There is no one left to keep it.'] },
+  lanterns: { title: 'Lanterns', text: [
+    'You stand in the square and tell them everything: the oil, the quiet numbers, the Well, the lines you rewrote in their dead.',
+    'No one speaks for a long time. Then Ruth takes your hand — not gently, but she takes it. Mara says nothing, and sets out a third cup. Tomas hands you a hammer.',
+    'You spend the spring rebuilding the light together, badly and then better. On the first night it burns, the whole town brings lanterns to the shore, one for every name on the hill.',
+    'You were not forgiven all at once. You were forgiven the way a coastline is made: slowly, by staying.'] },
+  longshore: { title: 'The Long Shore', text: [
+    'You tell them everything. The truth comes out of you like water from a cracked jar, and it is not enough to fill anything.',
+    'Too much has been rewritten. Too much trust was spent before you arrived. Tomas turns away. Mara closes her door. Ruth tells you, quietly, that Vell will survive you — but not with you.',
+    'You leave on the morning boat. From the water you look back, and someone has lit the old lighthouse — a single lamp in the ruin, the way Ilan would have.',
+    'It is not for you. But it is still a light, and you are still a ship, and that is something.'] }
+};
+function ending(choice) {
+  let key;
+  if (choice === 'seal') key = S.truth >= S.mercy ? 'salt' : 'fiction';
+  else if (choice === 'erase') key = 'unwritten';
+  else { const avg = (S.trust.mara + S.trust.tomas + S.trust.ruth) / 3; key = (avg >= .34 && Math.min(S.trust.mara, S.trust.tomas, S.trust.ruth) > -2) ? 'lanterns' : 'longshore'; }
+  const E = ENDINGS[key];
+  const seen = endingsSeen(); if (!seen.includes(key)) seen.push(key); try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); localStorage.removeItem(SAVE_KEY); } catch (e) { }
+  SFX.leave();
+  transition(() => {
+    mode = 'ending';
+    $('enum').textContent = 'Ending · ' + seen.length + ' of 5 discovered';
+    $('etitle').textContent = E.title;
+    $('etext').innerHTML = E.text.map(p => '<p>' + p + '</p>').join('');
+    $('esum').innerHTML = '<div style="letter-spacing:3px;font-size:12px;color:var(--amber);margin-bottom:8px">WHAT YOU REWROTE</div>' +
+      S.rewrites.map(r => '<div style="margin:6px 0">' + r.who + ' — <i>"' + r.line + '"</i> <span class="tag ' + r.kind + '">' + r.kind.toUpperCase() + '</span></div>').join('') +
+      '<div style="margin-top:10px">Truth ' + S.truth + ' · Mercy ' + S.mercy + ' · Mara ' + S.trust.mara + ' · Tomas ' + S.trust.tomas + ' · Ruth ' + S.trust.ruth + '</div>';
+    $('ending').classList.remove('hidden'); hideHUD();
+  });
+}
+
+/* ==========================================================================
+   14. JOURNAL — the Butterfly Effect tracker
+   ========================================================================== */
+const TLAB = { '-3': 'Hostile', '-2': 'Suspicious', '-1': 'Wary', '0': 'Distant', '1': 'Warm', '2': 'Trusting', '3': 'Devoted' };
+function openJournal() {
+  if (!S) return;
+  const f = S.flags;
+  const bar = v => { const w = Math.abs(v) / 3 * 50; return '<div class="tbar"><div class="mid"></div><div class="fill" style="' + (v >= 0 ? 'left:50%;width:' + w + '%;background:#9be59b' : 'right:50%;width:' + w + '%;background:#ff8a7a') + '"></div></div>'; };
+  const trust = ['mara', 'tomas', 'ruth'].map(k => '<div class="trow"><span class="nm">' + k[0].toUpperCase() + k.slice(1) + '</span>' + bar(S.trust[k]) + '<span class="lb">' + TLAB[S.trust[k]] + '</span></div>').join('');
+  const rips = S.rewrites.length ? S.rewrites.map(r => '<div class="rip' + (r.isNew ? ' new' : '') + '"><div class="t">' + r.mem + ' · ' + r.who + ' <span class="tag ' + r.kind + '">' + r.kind.toUpperCase() + '</span></div>' +
+    (r.keep ? '<div class="q">Left as it was: "' + r.original + '"</div>' : '<div class="q"><s style="opacity:.55">"' + r.original + '"</s><br>"' + r.line + '"</div>') +
+    '<div class="fx">' + r.tags.map(t => '<span class="neu">' + t + '</span>').join('') + '</div></div>').join('')
+    : '<div style="color:var(--dim);font-style:italic">No memory has been touched yet. The present is exactly as cruel as it was.</div>';
+  const moodW = { '-3': 'Broken', '-2': 'Grieving', '-1': 'Bitter', '0': 'Weary', '1': 'Hopeful', '2': 'Healing', '3': 'Whole' };
+  const world = [
+    'Lighthouse: ' + (f.lightRebuilt ? 'rebuilt by Tomas, lit every night' : 'a charred ruin'),
+    'The Dock: ' + (f.dockOpen ? 'open, with a boat named ILAN' : 'chained shut'),
+    'The old clinic: ' + (f.clinicOpen ? 'Kaveh House, free medicine' : 'boarded since the fever'),
+    'Council Archive: ' + (f.archiveOpen ? 'unlocked' : 'sealed'),
+    'The fire: ' + (f.fireAccident ? 'remembered as an accident' : f.councilExposed ? 'blamed on the Council' : 'blamed on neglect'),
+    'Graves on the hill: ' + (f.moreGraves ? '14 — eleven of them small' : '3'),
+    'Your name: ' + (f.shared ? 'beside Oren\'s, on the order' : f.ashNamed ? 'on the order, for all to read' : f.ashKnown ? 'whispered in the square' : 'unknown to anyone'),
+    'Town mood: ' + moodW[S.mood]
+  ].map(s => '<li>' + s + '</li>').join('');
+  const tot = Math.max(1, S.truth + S.mercy);
+  $('jw').innerHTML = '<h2>Keeper\'s Journal</h2><div class="sub">THE BUTTERFLY EFFECT · ' + Object.keys(S.done).length + ' / 3 MEMORIES WALKED</div>' +
+    '<div class="jgrid"><div><div class="jsec"><h4>The Living</h4>' + trust + '</div>' +
+    '<div class="jsec" style="margin-top:20px"><h4>The Present</h4><ul class="world">' + world + '</ul></div>' +
+    '<div class="jsec" style="margin-top:20px"><h4>Truth · Mercy</h4><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--dim)"><span>Truth ' + S.truth + '</span><span>Mercy ' + S.mercy + '</span></div><div class="bal"><div class="a" style="width:' + (S.truth / tot * 100) + '%"></div><div class="b" style="width:' + (S.mercy / tot * 100) + '%"></div></div></div></div>' +
+    '<div class="jsec"><h4>Ripples</h4>' + rips + '</div></div>' +
+    '<div style="text-align:right;margin-top:18px"><button class="bigbtn ghost" onclick="closeJournal()">Close (J)</button></div>';
+  $('journal').classList.remove('hidden');
+}
+function closeJournal() { $('journal').classList.add('hidden'); }
+$('journal').addEventListener('click', e => { if (e.target.id === 'journal') closeJournal(); });
+$('jbtn').onclick = () => openJournal();
+
+/* ==========================================================================
+   15. INPUT — keyboard, mouse (click-to-move / interact), touch
+   ========================================================================== */
+const isOpen = id => !$(id).classList.contains('hidden');
+function uiBusy() { return DLG.active || isOpen('rewrite') || isOpen('journal') || isOpen('menu') || uiLock || mode === 'title' || mode === 'ending'; }
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(k)) e.preventDefault();
+  auInit();
+  if (isOpen('rewrite')) {
+    if (k >= '1' && k <= '4') selectRewrite(+k - 1);
+    if (k === 'Enter') confirmRewrite();
+    return;
+  }
+  if (isOpen('journal')) { if (k === 'j' || k === 'J' || k === 'Escape' || k === 'Tab') closeJournal(); return; }
+  if (isOpen('menu')) { if (k === 'Escape') toggleMenu(false); return; }
+  if (DLG.active) {
+    if (DLG.choices) {
+      if (k >= '1' && k <= '9') choose(+k - 1);
+      if (k === 'ArrowDown' || k === 's') { DLG.sel = (DLG.sel + 1) % DLG.choices.length; markSel(); }
+      if (k === 'ArrowUp' || k === 'w') { DLG.sel = (DLG.sel - 1 + DLG.choices.length) % DLG.choices.length; markSel(); }
+      if (k === 'Enter' || k === 'e' || k === 'E' || k === ' ') choose(DLG.sel);
+    } else if (k === 'e' || k === 'E' || k === ' ' || k === 'Enter') advance();
+    return;
+  }
+  if (mode !== 'hub' && mode !== 'memory') return;
+  keys[k.toLowerCase()] = true;
+  if (k === 'e' || k === 'E' || k === ' ' || k === 'Enter') interact();
+  if (k === 'j' || k === 'J' || k === 'Tab') openJournal();
+  if (k === 'Escape') toggleMenu(true);
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+function markSel() { [...$('dchoices').children].forEach((c, i) => c.classList.toggle('sel', i === DLG.sel)); }
+
+// Mouse: click on the world → walk there, or interact if clicking something near you
+cvs.addEventListener('pointerdown', e => {
+  auInit();
+  if (DLG.active) { advance(); return; }
+  if (uiBusy()) return;
+  const r = cvs.getBoundingClientRect();
+  const wx = (e.clientX - r.left) / r.width * VW + cam.x, wy = (e.clientY - r.top) / r.height * VH + cam.y;
+  const tgt = interactables().find(o => Math.hypot(o.x - wx, o.y - wy) < 14);
+  if (tgt && Math.hypot(tgt.x - player.x, tgt.y - player.y) < 30) { tgt.use(); return; }
+  const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
+  player.path = findPath(Math.floor(player.x / TILE), Math.floor(player.y / TILE), tx, ty);
+  if (!player.path && tgt) player.path = null;
+});
+// Touch d-pad
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) $('touch').classList.remove('hidden');
+const TMAP = { tU: 'arrowup', tD: 'arrowdown', tL: 'arrowleft', tR: 'arrowright' };
+for (const id in TMAP) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); auInit(); keys[TMAP[id]] = true; b.classList.add('on'); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { keys[TMAP[id]] = false; b.classList.remove('on'); }));
+}
+$('tE').addEventListener('pointerdown', e => { e.preventDefault(); auInit(); if (DLG.active) { if (DLG.choices) choose(DLG.sel); else advance(); } else if (!uiBusy()) interact(); });
+$('tS').addEventListener('pointerdown', e => { e.preventDefault(); player.sneakToggle = !player.sneakToggle; $('tS').classList.toggle('on', player.sneakToggle); });
+
+// Menu
+function toggleMenu(on) { $('menu').classList.toggle('hidden', !on); }
+$('mbtn').onclick = () => toggleMenu(true);
+$('menu').addEventListener('click', e => {
+  const m = e.target.dataset && e.target.dataset.m; if (!m) return;
+  if (m === 'resume') toggleMenu(false);
+  if (m === 'save') { if (mode === 'hub') saveGame(false); else toast('You can only save in the present.'); }
+  if (m === 'sound') { AU.on = !AU.on; if (AU.master) AU.master.gain.value = AU.on ? .55 : 0; e.target.textContent = 'Sound: ' + (AU.on ? 'On' : 'Off'); }
+  if (m === 'title') { if (mode === 'hub') saveGame(true); toggleMenu(false); showTitle(); }
+});
+
+/* ==========================================================================
+   16. INTERACTION & PATHFINDING
+   ========================================================================== */
+function interactables() {
+  const L = [];
+  for (const n of npcs) L.push({ x: n.x, y: n.y - 6, name: (n.ghost ? 'Echo: ' : 'Talk to ') + n.name, use: () => { faceTo(n); say(n.talk()); } });
+  for (const p of props) { const c = tileCenter(p.x, p.y); L.push({ x: c.x, y: c.y, name: p.name, use: p.use }); }
+  for (const f of frags) if (!f.got) L.push({ x: f.x, y: f.y, name: 'Echo fragment', use: () => takeFrag(f) });
+  return L;
+}
+function faceTo(n) { const dx = player.x - n.x, dy = player.y - n.y; n.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0); }
+function nearest() {
+  let best = null, bd = 26;
+  const fx = [0, -1, 1, 0][player.dir], fy = [1, 0, 0, -1][player.dir];
+  for (const o of interactables()) {
+    const dx = o.x - player.x, dy = o.y - (player.y - 4); let d = Math.hypot(dx, dy);
+    if (dx * fx + dy * fy > 0) d -= 6; // prefer what you're facing
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+function interact() { const o = nearest(); if (o) { player.path = null; o.use(); } }
+function takeFrag(f) {
+  f.got = true; const arr = S.frags[mem.id] = S.frags[mem.id] || []; if (!arr.includes(f.i)) arr.push(f.i);
+  SFX.chime();
+  say([{ t: f.t }], () => {
+    toast('Echo ' + arr.length + ' / 3', true);
+    if (arr.length === 3) toast('All echoes found — a hidden rewrite has opened.', true);
+  });
+}
+function findPath(sx, sy, tx, ty) {
+  if (solidAt(tx, ty)) return null;
+  const W = map.w, key = (x, y) => y * W + x, prev = new Map([[key(sx, sy), -1]]), q = [[sx, sy]];
+  const occupied = new Set(npcs.map(n => key(Math.floor(n.x / TILE), Math.floor((n.y - 2) / TILE))));
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (x === tx && y === ty) {
+      const path = []; let k = key(x, y);
+      while (k !== -1 && k !== key(sx, sy)) { path.unshift(tileCenter(k % W, Math.floor(k / W))); k = prev.get(k); }
+      return path;
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, nk = key(nx, ny);
+      if (prev.has(nk) || solidAt(nx, ny) || occupied.has(nk)) continue;
+      prev.set(nk, key(x, y)); q.push([nx, ny]);
+    }
+    if (prev.size > 2500) break;
+  }
+  return null;
+}
+
+/* ==========================================================================
+   17. UPDATE LOOP — movement, collisions, wardens, detection
+   ========================================================================== */
+function blocked(x, y) {
+  // player feet hitbox 10x6
+  const pts = [[x - 5, y - 3], [x + 5, y - 3], [x - 5, y + 2], [x + 5, y + 2]];
+  for (const [px, py] of pts) if (solidAt(Math.floor(px / TILE), Math.floor(py / TILE))) return true;
+  for (const n of npcs.concat(actors)) if (Math.abs(n.x - x) < 8 && Math.abs(n.y - y) < 6) return true;
+  return false;
+}
+let stepT = 0;
+function updatePlayer(dt) {
+  let mx = 0, my = 0;
+  if (keys['a'] || keys['arrowleft']) mx -= 1;
+  if (keys['d'] || keys['arrowright']) mx += 1;
+  if (keys['w'] || keys['arrowup']) my -= 1;
+  if (keys['s'] || keys['arrowdown']) my += 1;
+  player.sneak = !!(keys['shift'] || player.sneakToggle);
+  if (mx || my) player.path = null;
+  else if (player.path && player.path.length) {
+    const t = player.path[0], dx = t.x - player.x, dy = t.y - player.y, d = Math.hypot(dx, dy);
+    if (d < 2) { player.path.shift(); } else { mx = dx / d; my = dy / d; }
+  }
+  const len = Math.hypot(mx, my);
+  player.moving = len > 0;
+  if (player.moving) {
+    mx /= len; my /= len;
+    const sp = (player.sneak ? 30 : 62) * dt;
+    if (!blocked(player.x + mx * sp, player.y)) player.x += mx * sp; else if (player.path) player.path = null;
+    if (!blocked(player.x, player.y + my * sp)) player.y += my * sp; else if (player.path) player.path = null;
+    player.dir = Math.abs(mx) > Math.abs(my) ? (mx < 0 ? 1 : 2) : (my < 0 ? 3 : 0);
+    player.anim += dt * (player.sneak ? 4 : 8);
+    stepT -= dt; if (stepT <= 0) { SFX.step(); stepT = player.sneak ? .5 : .3; }
+  }
+}
+function los(x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 4);
+  for (let i = 1; i < n; i++) { const x = lerp(x0, x1, i / n), y = lerp(y0, y1, i / n); if (OPAQUE.has(tileAt(Math.floor(x / TILE), Math.floor(y / TILE)))) return false; }
+  return true;
+}
+function rayLen(x, y, a, max) { for (let d = 4; d < max; d += 4) if (OPAQUE.has(tileAt(Math.floor((x + Math.cos(a) * d) / TILE), Math.floor((y + Math.sin(a) * d) / TILE)))) return d; return max; }
+const W_RANGE = 78, W_FOV = .62;
+function updateWardens(dt) {
+  if (!memState || memState.scene) return;
+  if (memState.grace > 0) memState.grace -= dt;
+  let seen = false;
+  for (const w of wardens) {
+    if (w.pause > 0) { w.pause -= dt; w.look += dt; w.ang = w.baseAng + Math.sin(w.look * 2.2) * .8; }
+    else {
+      const t = tileCenter(w.path[w.pi][0], w.path[w.pi][1]), dx = t.x - w.x, dy = t.y - w.y, d = Math.hypot(dx, dy);
+      if (d < 1.5) { w.pi = (w.pi + 1) % w.path.length; w.pause = 1.1; w.look = 0; w.baseAng = w.ang; }
+      else { const ta = Math.atan2(dy, dx); w.ang += angDiff(ta, w.ang) * Math.min(1, dt * 5); w.x += dx / d * w.speed * dt; w.y += dy / d * w.speed * dt; }
+    }
+    // detection
+    const range = W_RANGE * (player.sneak ? .62 : 1);
+    const dx = player.x - w.x, dy = (player.y - 6) - (w.y - 8), d = Math.hypot(dx, dy);
+    if (memState.grace > 0) continue;
+    if (d < range && Math.abs(angDiff(Math.atan2(dy, dx), w.ang)) < W_FOV && los(w.x, w.y - 8, player.x, player.y - 6)) {
+      seen = true; memState.det += dt * (1.9 - d / range) * (player.sneak ? .6 : 1.25);
+    } else if (d < 14) { seen = true; memState.det += dt * 2; } // too close: they feel you
+  }
+  if (!seen) memState.det = Math.max(0, memState.det - dt * .45);
+  $('detfill').style.width = (clamp(memState.det, 0, 1) * 100) + '%';
+  if (memState.det >= 1) caught();
+}
+function caught() {
+  memState.det = 0; memState.stability--; updateStab(); SFX.alarm();
+  $('flash').style.opacity = 1; setTimeout(() => $('flash').style.opacity = 0, 250);
+  waveTarget = 5; setTimeout(() => waveTarget = 1.4, 700);
+  if (memState.stability <= 0) {
+    memState.scene = true;
+    say([{ t: 'The memory convulses. The forgetting has noticed you, and the past closes like a fist.' }], () => exitMemory(false));
+    return;
+  }
+  memState.grace = 2;
+  const sp = tileCenter(mem.spawn[0], mem.spawn[1]); player.x = sp.x; player.y = sp.y; player.path = null;
+  wardens.forEach((w, i) => { const s = tileCenter(mem.wardens[i].path[0][0], mem.wardens[i].path[0][1]); w.x = s.x; w.y = s.y; w.pi = 1; w.pause = 0; });
+  toast('A Warden saw you. The memory frays… (' + memState.stability + ' left)', true);
+}
+function checkTrigger() {
+  if (!memState || memState.scene || DLG.active) return;
+  const t = mem.trigger, tx = t.x * TILE + 8, ty = t.y * TILE + 8;
+  if (Math.hypot(player.x - tx, player.y - ty) < t.r) {
+    memState.scene = true; player.path = null; $('detfill').style.width = '0%';
+    player.dir = 3;
+    say(mem.scene, () => openRewrite());
+  }
+}
+function updateParticles(dt) {
+  const memMode = mode === 'memory';
+  if (particles.length < (memMode ? 70 : 55)) particles.push(memMode
+    ? { x: cam.x + Math.random() * VW, y: cam.y + VH + 4, vx: (Math.random() - .5) * 6, vy: -8 - Math.random() * 10, life: 6 + Math.random() * 4, s: Math.random() < .3 ? 2 : 1, c: Math.random() < .5 ? '#c9b8ff' : '#8fb8ff' }
+    : { x: cam.x + Math.random() * VW, y: cam.y - 4, vx: 4 + Math.random() * 6, vy: 10 + Math.random() * 10, life: 12, s: 1, c: '#d8dce8' });
+  for (const p of particles) { p.x += p.vx * dt + Math.sin(time + p.y * .05) * .15; p.y += p.vy * dt; p.life -= dt; }
+  particles = particles.filter(p => p.life > 0 && p.y > cam.y - 10 && p.y < cam.y + VH + 10);
+}
+
+/* ==========================================================================
+   18. RENDERING — tiles, characters, lights, memory distortion
+   ========================================================================== */
+const night = () => mode === 'memory' ? mem.night : .55;
+function drawTile(c, x, y, tx, ty) {
+  const h = hash(tx, ty), interior = map.interior;
+  const ground = () => {
+    if (interior) { g.fillStyle = (ty % 2) ? '#3a2c22' : '#36291f'; g.fillRect(x, y, 16, 16); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x + ((tx * 7) % 16), y, 1, 16); return; }
+    g.fillStyle = h < .5 ? '#34503a' : '#365437'; g.fillRect(x, y, 16, 16);
+    if (h > .7) { g.fillStyle = '#466b45'; g.fillRect(x + (h * 13 | 0), y + (h * 97 % 13 | 0), 1, 2); }
+  };
+  switch (c) {
+    case '~': {
+      g.fillStyle = '#0d2233'; g.fillRect(x, y, 16, 16);
+      const w = Math.sin(time * 1.3 + tx * .7 + ty * 1.1);
+      g.fillStyle = 'rgba(140,180,210,' + (.08 + .07 * w) + ')'; g.fillRect(x + ((time * 6 + tx * 5) % 16), y + 6 + (w * 2 | 0), 5, 1);
+      if (h > .8) { g.fillStyle = 'rgba(200,220,240,.07)'; g.fillRect(x + 3, y + 11, 6, 1); }
+      // foam near shore
+      if (tileAt(tx, ty + 1) === 'S' || tileAt(tx, ty - 1) === 'S' || tileAt(tx + 1, ty) === 'S' || tileAt(tx - 1, ty) === 'S') { g.fillStyle = 'rgba(220,230,240,' + (.08 + .06 * w) + ')'; g.fillRect(x, y + 7 + (w * 2 | 0), 16, 1); }
+      break; }
+    case 'S': g.fillStyle = h < .5 ? '#b6a27a' : '#b09c74'; g.fillRect(x, y, 16, 16); if (h > .75) { g.fillStyle = '#9b8862'; g.fillRect(x + 4, y + 9, 2, 1); } break;
+    case '.': ground(); break;
+    case ',': g.fillStyle = '#5e594f'; g.fillRect(x, y, 16, 16); g.fillStyle = '#6b665a';
+      for (let i = 0; i < 4; i++) { const a = hash(tx * 4 + i, ty); g.fillRect(x + (a * 12 | 0), y + i * 4, 4, 3); } break;
+    case '#': case 'D': {
+      const top = !'#D'.includes(tileAt(tx, ty - 1));
+      g.fillStyle = '#4b3c36'; g.fillRect(x, y, 16, 16);
+      if (top) { g.fillStyle = '#5a2e2a'; g.fillRect(x, y - 4, 16, 10); g.fillStyle = '#6e3a33'; for (let i = 0; i < 16; i += 4) g.fillRect(x + i, y - 4, 2, 10); }
+      else { g.fillStyle = '#3d302b'; g.fillRect(x, y + 15, 16, 1); }
+      if (c === 'D') { g.fillStyle = '#2a1c14'; g.fillRect(x + 4, y + 4, 8, 12); g.fillStyle = '#d9a441'; g.fillRect(x + 10, y + 10, 1, 1); }
+      else if (!top && h > .35) { g.fillStyle = '#f2c66d'; g.fillRect(x + 5, y + 5, 6, 5); g.fillStyle = '#3d302b'; g.fillRect(x + 7, y + 5, 1, 5); }
+      break; }
+    case 'T': ground(); g.fillStyle = '#3b2a1e'; g.fillRect(x + 7, y + 8, 3, 8);
+      g.fillStyle = '#1f3a28'; g.beginPath(); g.arc(x + 8, y + 5, 8, 0, 7); g.fill(); g.fillStyle = '#284a32'; g.beginPath(); g.arc(x + 6, y + 3, 5, 0, 7); g.fill(); break;
+    case 'L': g.fillStyle = '#b09c74'; g.fillRect(x, y, 16, 16); break;
+    case '=': g.fillStyle = '#0d2233'; g.fillRect(x, y, 16, 16); g.fillStyle = '#5b4632'; g.fillRect(x, y + 1, 16, 14); g.fillStyle = '#4a3828'; for (let i = 0; i < 16; i += 4) g.fillRect(x, y + 1 + i, 16, 1); break;
+    case 'G': g.fillStyle = '#b09c74'; g.fillRect(x, y, 16, 16); if (!(mode === 'memory' || S.flags.dockOpen)) { g.fillStyle = '#3a3a3a'; for (let i = 1; i < 16; i += 4) g.fillRect(x + i, y + 2, 2, 13); g.fillRect(x, y + 6, 16, 2); } break;
+    case 'O': g.fillStyle = '#5e594f'; g.fillRect(x, y, 16, 16); break;
+    case 'F': ground(); g.fillStyle = '#2b2420'; g.fillRect(x + 1, y + 4, 2, 11); g.fillRect(x + 13, y + 4, 2, 11); g.fillRect(x, y + 7, 16, 2); break;
+    case 'g': ground(); g.fillStyle = '#7a7a80'; g.fillRect(x + 4, y + 3, 8, 11); g.fillRect(x + 5, y + 2, 6, 1); g.fillStyle = '#5a5a60'; g.fillRect(x + 6, y + 6, 4, 1); g.fillRect(x + 7, y + 5, 2, 4); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x + 3, y + 14, 10, 2); break;
+    case 'M': ground(); g.fillStyle = '#55555c'; g.beginPath(); g.arc(x + 8, y + 9, 7, 0, 7); g.fill(); g.fillStyle = '#1c1430'; g.beginPath(); g.arc(x + 8, y + 9, 5, 0, 7); g.fill();
+      g.fillStyle = 'rgba(169,139,255,' + (.5 + .3 * Math.sin(time * 2)) + ')'; g.beginPath(); g.arc(x + 8, y + 9, 3, 0, 7); g.fill(); break;
+    case 'C': (interior ? ground() : (g.fillStyle = '#5e594f', g.fillRect(x, y, 16, 16)));
+      g.fillStyle = '#6b4a2c'; g.fillRect(x + 1, y + 2, 14, 13); g.fillStyle = '#4e3520'; g.fillRect(x + 1, y + 8, 14, 1); g.fillRect(x + 7, y + 2, 1, 13); break;
+    case 'W': g.fillStyle = '#231b16'; g.fillRect(x, y, 16, 16); if (tileAt(tx, ty + 1) !== 'W') { g.fillStyle = '#4a3a30'; g.fillRect(x, y + 6, 16, 10); g.fillStyle = '#5a463a'; g.fillRect(x, y + 6, 16, 1); } break;
+    case 's': case 'k': ground(); g.fillStyle = '#4a3324'; g.fillRect(x + 1, y, 14, 15); g.fillStyle = c === 's' ? '#8a6a4a' : '#5b4030';
+      for (let i = 2; i < 14; i += 4) g.fillRect(x + 2, y + i, 12, 2); if (c === 's') { g.fillStyle = '#6a2a2a'; g.fillRect(x + 3, y + 2, 2, 2); g.fillStyle = '#2a4a6a'; g.fillRect(x + 8, y + 6, 3, 2); } break;
+    case 'd': ground(); g.fillStyle = '#5b3f2a'; g.fillRect(x, y + 3, 16, 10); g.fillStyle = '#e8e0cc'; g.fillRect(x + 4, y + 5, 5, 4); break;
+    case 'b': ground(); g.fillStyle = '#6a5a4a'; g.fillRect(x + 1, y + 1, 14, 14); g.fillStyle = '#cfc8b8'; g.fillRect(x + 2, y + 2, 12, 12); g.fillStyle = '#e8e2d4'; g.fillRect(x + 2, y + 2, 12, 3); break;
+    case 't': ground(); g.fillStyle = '#5b3f2a'; g.fillRect(x, y + 1, 16, 14); g.fillStyle = '#6b4c34'; g.fillRect(x, y + 1, 16, 2); break;
+    default: ground();
+  }
+}
+function drawLighthouse(intact, burning) {
+  const bx = 27 * TILE - cam.x, by = 4 * TILE - cam.y; // base bottom-left
+  g.fillStyle = intact ? '#d8d4c8' : '#2a2624';
+  g.beginPath(); g.moveTo(bx + 4, by); g.lineTo(bx + 9, by - 62); g.lineTo(bx + 23, by - 62); g.lineTo(bx + 28, by); g.fill();
+  if (intact) {
+    g.fillStyle = '#a3302c'; g.fillRect(bx + 7, by - 22, 18, 7); g.fillRect(bx + 8, by - 44, 16, 7);
+    g.fillStyle = '#222'; g.fillRect(bx + 7, by - 70, 18, 8); g.fillStyle = burning ? '#ff9a3a' : '#ffe9a8'; g.fillRect(bx + 9, by - 69, 14, 6);
+    g.fillStyle = '#333'; g.beginPath(); g.moveTo(bx + 6, by - 70); g.lineTo(bx + 16, by - 78); g.lineTo(bx + 26, by - 70); g.fill();
+  } else {
+    g.fillStyle = '#1a1716'; g.fillRect(bx + 12, by - 40, 4, 8); g.fillRect(bx + 18, by - 52, 3, 6);
+    g.fillStyle = '#3a3532'; g.beginPath(); g.moveTo(bx + 9, by - 62); g.lineTo(bx + 14, by - 56); g.lineTo(bx + 19, by - 63); g.lineTo(bx + 23, by - 58); g.lineTo(bx + 23, by - 62); g.fill();
+  }
+}
+function drawFountain() {
+  const x = 16 * TILE - cam.x, y = 11 * TILE - cam.y;
+  g.fillStyle = '#77736a'; g.beginPath(); g.ellipse(x + 16, y + 18, 15, 11, 0, 0, 7); g.fill();
+  g.fillStyle = S.mood >= 1 || mode === 'memory' ? '#2f5f80' : '#3a4a55'; g.beginPath(); g.ellipse(x + 16, y + 18, 12, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#8a857a'; g.fillRect(x + 14, y + 6, 4, 12);
+  if (S.mood >= 0 || mode === 'memory') { g.fillStyle = 'rgba(180,220,255,.6)'; for (let i = 0; i < 3; i++) { const t = (time * 1.5 + i / 3) % 1; g.fillRect(x + 15 + (i - 1) * 3 * t, y + 6 + t * 12 - Math.sin(t * Math.PI) * 6, 1, 2); } }
+}
+function drawPerson(x, y, p, dir, anim, opt) {
+  opt = opt || {};
+  x = Math.round(x - cam.x); y = Math.round(y - cam.y);
+  if (opt.ghost) { p = ghostPal(p); g.globalAlpha = .55 + .2 * Math.sin(time * 5 + x); }
+  const step = opt.moving ? (Math.floor(anim) % 2) : 0, bob = opt.moving ? step : 0, sn = opt.sneak ? 2 : 0;
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x, y, 5, 2, 0, 0, 7); g.fill();
+  g.fillStyle = '#1b1b22';
+  g.fillRect(x - 3, y - 4 + (step ? 1 : 0), 2, 4 - (step ? 1 : 0)); g.fillRect(x + 1, y - 4 + (step ? 0 : 1), 2, 4 - (step ? 0 : 1));
+  g.fillStyle = p.coat; g.fillRect(x - 4, y - 12 - bob + sn, 8, 9 - sn);
+  g.fillStyle = p.scarf; g.fillRect(x - 4, y - 12 - bob + sn, 8, 2);
+  if (dir === 1) g.fillRect(x - 5, y - 10 - bob + sn, 1, 3); if (dir === 2) g.fillRect(x + 4, y - 10 - bob + sn, 1, 3);
+  g.fillStyle = p.skin; g.fillRect(x - 3, y - 17 - bob + sn, 6, 5);
+  g.fillStyle = p.hair; g.fillRect(x - 3, y - 18 - bob + sn, 6, 2);
+  if (dir === 3) g.fillRect(x - 3, y - 17 - bob + sn, 6, 4);
+  else if (dir === 1) g.fillRect(x + 1, y - 17 - bob + sn, 2, 3);
+  else if (dir === 2) g.fillRect(x - 3, y - 17 - bob + sn, 2, 3);
+  if (dir !== 3) { g.fillStyle = '#1a1210'; if (dir !== 2) g.fillRect(x - 2, y - 15 - bob + sn, 1, 1); if (dir !== 1) g.fillRect(x + 1, y - 15 - bob + sn, 1, 1); }
+  g.globalAlpha = 1;
+}
+function drawWarden(w) {
+  const x = Math.round(w.x - cam.x), y = Math.round(w.y - cam.y);
+  // vision cone (clipped by walls)
+  const range = W_RANGE * (player.sneak ? .62 : 1), alert = memState.det;
+  g.fillStyle = alert > .05 ? 'rgba(255,90,80,' + (.1 + alert * .25) + ')' : 'rgba(190,200,255,.09)';
+  g.beginPath(); g.moveTo(x, y - 8);
+  for (let i = 0; i <= 16; i++) { const a = w.ang - W_FOV + (W_FOV * 2) * i / 16, l = rayLen(w.x, w.y - 8, a, range); g.lineTo(x + Math.cos(a) * l, y - 8 + Math.sin(a) * l); }
+  g.closePath(); g.fill();
+  // body: a tall smudge of unremembering
+  g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(x, y, 6, 2, 0, 0, 7); g.fill();
+  g.fillStyle = '#07060d';
+  g.beginPath(); g.moveTo(x - 6, y); for (let i = 0; i <= 6; i++) g.lineTo(x - 6 + i * 2, y - (i % 2 ? 3 : 0) + Math.sin(time * 6 + i) * 1);
+  g.lineTo(x + 4, y - 18); g.lineTo(x, y - 24); g.lineTo(x - 4, y - 18); g.closePath(); g.fill();
+  const ex = Math.cos(w.ang) * 1.5, ey = Math.sin(w.ang) * 1;
+  g.fillStyle = alert > .3 ? '#ff5a50' : '#dfe4ff'; g.fillRect(x - 1 + ex, y - 19 + ey, 2, 2);
+}
+function drawFrag(f) {
+  const x = f.x - cam.x, y = f.y - cam.y - 4 + Math.sin(time * 3 + f.i) * 2;
+  g.fillStyle = 'rgba(169,139,255,.25)'; g.beginPath(); g.arc(x, y, 7 + Math.sin(time * 4) * 1.5, 0, 7); g.fill();
+  g.fillStyle = '#e8e0ff'; g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 3, y); g.lineTo(x, y + 5); g.lineTo(x - 3, y); g.closePath(); g.fill();
+}
+function drawSick(tx, ty) { // a child in a fever bed, part of the clinic memory
+  const x = tx * TILE - cam.x, y = ty * TILE - cam.y;
+  g.globalAlpha = .65 + .15 * Math.sin(time * 2 + tx);
+  g.fillStyle = '#e8c4a8'; g.fillRect(x + 6, y + 3, 4, 3); g.fillStyle = '#9aa4c8'; g.fillRect(x + 4, y + 6, 8, 7);
+  g.globalAlpha = 1;
+}
+/* Light mask: darkness with soft holes for every light source */
+function renderLights(lights) {
+  lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, VW, VH);
+  lg.fillStyle = mode === 'memory' ? 'rgba(14,8,34,' + night() + ')' : 'rgba(6,10,24,' + night() + ')'; lg.fillRect(0, 0, VW, VH);
+  lg.globalCompositeOperation = 'destination-out';
+  for (const L of lights) {
+    const x = L.x - cam.x, y = L.y - cam.y; if (x < -L.r || y < -L.r || x > VW + L.r || y > VH + L.r) continue;
+    const gr = lg.createRadialGradient(x, y, 0, x, y, L.r); gr.addColorStop(0, 'rgba(0,0,0,' + (L.a || 1) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    lg.fillStyle = gr; lg.beginPath(); lg.arc(x, y, L.r, 0, 7); lg.fill();
+  }
+  g.drawImage(lc, 0, 0);
+  g.globalCompositeOperation = 'lighter';
+  for (const L of lights) if (L.c) {
+    const x = L.x - cam.x, y = L.y - cam.y, gr = g.createRadialGradient(x, y, 0, x, y, L.r * .6);
+    gr.addColorStop(0, L.c); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, L.r * .6, 0, 7); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+function collectLights() {
+  const L = [{ x: player.x, y: player.y - 8, r: 46, a: .85, c: 'rgba(255,200,120,.08)' }];
+  const vx0 = Math.floor(cam.x / TILE) - 2, vy0 = Math.floor(cam.y / TILE) - 2;
+  for (let ty = vy0; ty < vy0 + 20; ty++) for (let tx = vx0; tx < vx0 + 33; tx++) {
+    const c = tileAt(tx, ty);
+    if (c === '#' && hash(tx, ty) > .35 && '#D'.includes(tileAt(tx, ty - 1))) L.push({ x: tx * TILE + 8, y: ty * TILE + 10, r: 34, a: .8, c: 'rgba(255,190,90,.12)' });
+    if (c === 'M') L.push({ x: tx * TILE + 8, y: ty * TILE + 8, r: 40, a: .9, c: 'rgba(150,110,255,.28)' });
+    if (c === 't' || c === 'd') if (hash(tx, ty) > .5) L.push({ x: tx * TILE + 8, y: ty * TILE + 4, r: 44, a: .9, c: 'rgba(255,170,80,.14)' });
+  }
+  if (!map.interior) {
+    L.push({ x: 17 * TILE, y: 11 * TILE, r: 50, a: .7, c: 'rgba(255,200,120,.08)' });
+    const lit = mode === 'memory' || S.flags.lightRebuilt;
+    if (lit) L.push({ x: 28 * TILE, y: 4 * TILE - 66, r: 60, a: 1, c: 'rgba(255,230,160,.35)' });
+  }
+  for (const f of frags) if (!f.got) L.push({ x: f.x, y: f.y, r: 26, a: .7, c: 'rgba(169,139,255,.2)' });
+  return L;
+}
+function drawBeam() {
+  const x = 28 * TILE - cam.x, y = 4 * TILE - 66 - cam.y, a = time * .6;
+  g.globalCompositeOperation = 'lighter';
+  for (const s of [0, Math.PI]) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, 260); gr.addColorStop(0, 'rgba(255,235,170,.28)'); gr.addColorStop(1, 'rgba(255,235,170,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x, y); g.arc(x, y, 260, a + s - .09, a + s + .09); g.closePath(); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+function render() {
+  // camera follows the player, clamped to the map (centred when the map is small)
+  const mw = map.w * TILE, mh = map.h * TILE;
+  const tcx = mw <= VW ? (mw - VW) / 2 : clamp(player.x - VW / 2, 0, mw - VW);
+  const tcy = mh <= VH ? (mh - VH) / 2 : clamp(player.y - VH / 2, 0, mh - VH);
+  cam.x = Math.round(lerp(cam.x, tcx, .15)); cam.y = Math.round(lerp(cam.y, tcy, .15));
+  g.fillStyle = '#000'; g.fillRect(0, 0, VW, VH);
+  const tx0 = Math.floor(cam.x / TILE), ty0 = Math.floor(cam.y / TILE);
+  for (let ty = ty0 - 1; ty <= ty0 + 18; ty++) for (let tx = tx0 - 1; tx <= tx0 + 31; tx++) {
+    if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) continue;
+    drawTile(map.t[ty][tx], tx * TILE - cam.x, ty * TILE - cam.y, tx, ty);
+  }
+  if (!map.interior) drawFountain();
+  if (mem && mem.sick) for (const [x, y] of mem.sick) drawSick(x, y);
+  for (const f of frags) if (!f.got) drawFrag(f);
+  // y-sorted characters
+  const ents = [];
+  for (const n of npcs) ents.push({ y: n.y, d: () => drawPerson(n.x, n.y, PAL[n.pal], n.dir, 0, { ghost: n.ghost }) });
+  for (const a of actors) ents.push({ y: a.y, d: () => drawPerson(a.x, a.y, PAL[a.pal], a.dir, 0, { ghost: true }) });
+  for (const w of wardens) ents.push({ y: w.y, d: () => drawWarden(w) });
+  if (mode !== 'title') ents.push({ y: player.y, d: () => drawPerson(player.x, player.y, PAL.ash, player.dir, player.anim, { moving: player.moving, sneak: player.sneak }) });
+  ents.sort((a, b) => a.y - b.y).forEach(e => e.d());
+  if (!map.interior && (map.kind === 'hub' || map.kind === 'memtown')) drawLighthouse(mode === 'memory' || S.flags.lightRebuilt, false);
+  for (const p of particles) { g.fillStyle = p.c; g.globalAlpha = Math.min(1, p.life / 2) * .8; g.fillRect(Math.round(p.x - cam.x), Math.round(p.y - cam.y), p.s, p.s); }
+  g.globalAlpha = 1;
+  renderLights(collectLights());
+  if (!map.interior && (mode === 'memory' || S.flags.lightRebuilt)) drawBeam();
+  // indicator above nearest interactable
+  if (!uiBusy() && (mode === 'hub' || mode === 'memory')) {
+    const o = nearest();
+    if (o) { const x = Math.round(o.x - cam.x), y = Math.round(o.y - cam.y - 14 + Math.sin(time * 5) * 1.5); g.fillStyle = '#d9a441'; g.fillRect(x - 1, y - 4, 2, 5); g.fillRect(x - 1, y + 2, 2, 2); showHint('E · ' + o.name); }
+    else showHint(null);
+  } else showHint(null);
+  present();
+}
+let lastHint = null;
+function showHint(t) { if (t === lastHint) return; lastHint = t; $('hint').classList.toggle('hidden', !t); if (t) $('hint').textContent = t; }
+/* Final composite: memory scenes ripple, ghost-double and shift toward violet */
+function present() {
+  waveAmp = lerp(waveAmp, waveTarget, .04);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, VH);
+  if (waveAmp > .05) {
+    for (let y = 0; y < VH; y += 2) { const off = Math.sin(y * .045 + time * 2.2) * waveAmp + Math.sin(y * .13 + time * 3.1) * waveAmp * .3; ctx.drawImage(buf, 0, y, VW, 2, off, y, VW, 2); }
+    ctx.globalAlpha = .12 + Math.min(.15, waveAmp * .02); ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(buf, 2 + Math.sin(time) * waveAmp * .5, 0); ctx.drawImage(buf, -2, 1);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  } else ctx.drawImage(buf, 0, 0);
+  if (mode === 'memory') { ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = 'rgba(120,80,220,.55)'; ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = 'source-over'; }
+  // vignette
+  const vg = ctx.createRadialGradient(VW / 2, VH / 2, VH * .35, VW / 2, VH / 2, VH * .85);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, mode === 'memory' ? 'rgba(10,0,25,.75)' : 'rgba(0,0,0,.55)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+  // film grain
+  ctx.fillStyle = 'rgba(255,255,255,.025)'; for (let i = 0; i < 60; i++) ctx.fillRect(Math.random() * VW | 0, Math.random() * VH | 0, 1, 1);
+}
+
+/* ==========================================================================
+   19. MAIN LOOP
+   ========================================================================== */
+let prevT = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - prevT) / 1000); prevT = now; time += dt;
+  if (map) {
+    if (!uiBusy() && (mode === 'hub' || mode === 'memory')) { updatePlayer(dt); if (mode === 'memory') { updateWardens(dt); checkTrigger(); } }
+    else player.moving = false;
+    if (mode === 'title') { player.x = 18 * TILE + Math.sin(time * .1) * 80; player.y = 11 * TILE; }
+    updateParticles(dt);
+    render();
+  }
+  updateDialog(dt);
+  requestAnimationFrame(frame);
+}
+
+/* ==========================================================================
+   20. GAME FLOW — title, new game, continue
+   ========================================================================== */
+function hideHUD() { ['jbtn', 'mbtn', 'stab'].forEach(i => $(i).classList.add('hidden')); setLoc(''); showHint(null); }
+function showTitle() {
+  mode = 'title'; $('title').classList.remove('hidden'); $('ending').classList.add('hidden'); hideHUD();
+  S = S || newState(); map = buildMemTown(); npcs = []; props = []; wardens = []; frags = []; actors = []; mem = null;
+  waveTarget = 2.2;
+  $('bcont').classList.toggle('hidden', !loadSave());
+  const seen = endingsSeen(); $('seen').textContent = seen.length ? 'ENDINGS DISCOVERED · ' + seen.length + ' / 5' : '';
+}
+function startGame(data) {
+  auInit();
+  $('title').classList.add('hidden'); $('ending').classList.add('hidden');
+  S = data ? data.S : newState();
+  transition(() => loadHub(data && data.pos), () => {
+    if (!S.introDone) {
+      say([
+        { t: 'Vell. A fishing town at the edge of the map, where the fog comes in like it has somewhere to be.' },
+        { t: 'Seven winters ago, the lighthouse burned. The keeper died inside it. The town has been rehearsing its grief ever since.' },
+        { t: 'You are Ash, the Memory Keeper. The dead leave their last moments in the Well of Echoes, and you can walk inside them.' },
+        { t: 'Inside a memory you may change one thing — a single decision, a single line. Every change follows you home.' },
+        { n: 'Ash', t: "The living don't know what I do. They only feel it — like a step that isn't where it used to be." },
+        { t: 'Move with WASD, the arrow keys, or by clicking. E to talk and examine. Shift to sneak. J opens your journal.' },
+        { t: 'The Well is right here among the graves. Ilan Varo\'s stone is the first. Perhaps speak to the living before you disturb the dead.' }
+      ], () => { S.introDone = true; saveGame(true); });
+    } else toast('Welcome back, Keeper.');
+  });
+}
+$('bnew').onclick = () => { if (loadSave() && !confirm('Start a new game? Your current save will be replaced.')) return; try { localStorage.removeItem(SAVE_KEY); } catch (e) { } startGame(null); };
+$('bcont').onclick = () => { const d = loadSave(); if (d) startGame(d); };
+$('eagain').onclick = () => { $('ending').classList.add('hidden'); startGame(null); };
+$('etitleb').onclick = () => showTitle();
+addEventListener('beforeunload', () => { if (mode === 'hub') saveGame(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'hub') saveGame(true); });
+
+showTitle();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

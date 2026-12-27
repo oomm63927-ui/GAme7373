@@ -1,0 +1,11 @@
+{
+  "name": "echoes-of-the-unwritten",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Echoes of the Unwritten - a narrative memory-rewriting adventure",
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  }
+}

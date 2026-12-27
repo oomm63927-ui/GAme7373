@@ -1,0 +1,6 @@
+{
+  "appId": "com.oomm.echoes",
+  "appName": "Echoes of the Unwritten",
+  "webDir": "www",
+  "android": { "backgroundColor": "#05060a" }
+}
