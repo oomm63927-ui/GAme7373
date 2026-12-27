@@ -1,0 +1,6 @@
+{
+  "appId": "com.oomm.apexrush",
+  "appName": "APEX RUSH",
+  "webDir": "www",
+  "android": { "backgroundColor": "#000000" }
+}
