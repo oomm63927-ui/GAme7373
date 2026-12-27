@@ -1,6 +1,6 @@
 # APEX RUSH — 3D arcade racing
 
-Single-file Three.js racing game. Open `apex-rush.html` in any modern browser (works offline), or install the APK from Releases (tags `apex-*`).
+Single-file Three.js racing game with realistic graphics: real Ferrari 458 model (CC-BY 4.0, vicent091036), Poly Haven HDR skies, PBR asphalt/grass/concrete, photographic tree impostors, reflective water, bloom, skid marks. Graphics setting HIGH / PERFORMANCE. Open `apex-rush.html` in any modern browser (works offline), or install the APK from Releases (tags `apex-*`).
 
 - 2 tracks: Sunset Coast (day, ocean island) and Midnight Circuit (night city, headlights, street lamps)
 - 5 AI rivals with racing lines, braking zones, overtaking and difficulty-based rubber-banding
