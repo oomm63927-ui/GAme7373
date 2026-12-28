@@ -1,0 +1,6 @@
+{
+  "appId": "com.oomm.deadzone",
+  "appName": "Dead Zone",
+  "webDir": "www",
+  "android": { "backgroundColor": "#000000" }
+}

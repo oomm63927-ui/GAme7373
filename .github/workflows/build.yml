@@ -1,0 +1,70 @@
+name: Build DEAD ZONE APK
+
+on:
+  push:
+    branches: [ dead-zone ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android platform
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: App icon
+        run: |
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for f in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
+              cp icons/$d.png android/app/src/main/res/mipmap-$d/$f
+            done
+          done
+
+      - name: Lock portrait orientation and fullscreen
+        run: |
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3 4; do
+            ./gradlew assembleDebug --no-daemon && exit 0
+            echo "Build attempt $i failed, retrying in 30s..."; sleep 30
+          done
+          exit 1
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk deadzone.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deadzone.apk
+          path: deadzone.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: deadzone-${{ github.run_number }}
+          name: DEAD ZONE build ${{ github.run_number }}
+          files: deadzone.apk
