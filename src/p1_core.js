@@ -150,9 +150,9 @@ function makeTextures(){
 // ---------------- sky ----------------
 let skyMesh;
 function makeSky(){
- const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{t:{value:0}},
+ const m=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{t:{value:0},fl:{value:0}},
   vertexShader:`varying vec3 vP;void main(){vP=normalize(position);vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_Position.z=gl_Position.w*.9999;}`,
-  fragmentShader:`varying vec3 vP;uniform float t;
+  fragmentShader:`varying vec3 vP;uniform float t;uniform float fl;
   float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
   float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
   void main(){vec3 d=normalize(vP);float y=d.y;
@@ -164,6 +164,7 @@ function makeSky(){
    float st=step(.9965,h(floor(d*420.)))*smoothstep(.05,.4,y);col+=st*vec3(.8)*(.5+.5*sin(t*2.+h(floor(d*420.))*40.));
    float c=n(d*vec3(3.,8.,3.)+vec3(t*.01,0,0))*.6+n(d*vec3(7.,16.,7.)+vec3(t*.02,0,0))*.4;
    col=mix(col,vec3(.07,.08,.1)+vec3(.09,.1,.12)*pow(max(mo,0.),4.),smoothstep(.45,.85,c)*smoothstep(-.02,.25,y)*.85);
+   col+=fl*vec3(.55,.6,.75)*(.4+.6*smoothstep(.3,.8,c))*smoothstep(-.1,.4,y);
    gl_FragColor=vec4(col,1.);}`});
  skyMesh=new THREE.Mesh(new THREE.SphereGeometry(400,32,16),m); skyMesh.frustumCulled=false; skyMesh.renderOrder=-10; scene.add(skyMesh);
 }

@@ -114,6 +114,7 @@ function fire(now){
  muzzleSprite.position.copy(muzzle); muzzleSprite.material.rotation=rnd(0,6.28); const ms=W.pellets>1?1.1:P.w==='pistol'?.55:.75; muzzleSprite.scale.set(ms,ms,ms); muzzleSprite.visible=true; muzzleSprite.userData.t=.05;
  muzzleLight.position.copy(muzzle); muzzleLight.intensity=W.pellets>1?90:55;
  pNorm.emit(muzzle.x,muzzle.y,muzzle.z,rnd(-.3,.3)+fwd.x,rnd(.3,.8),rnd(-.3,.3)+fwd.z,.6,.15,.9,.5,.5,.5,.25,-.2,1);
+ if(W.pellets===1||Math.random()<.7) pNorm.emit(muzzle.x-fwd.x*.35,muzzle.y+.02,muzzle.z-fwd.z*.35,right.x*rnd(1.5,2.6),rnd(1.6,2.6),right.z*rnd(1.5,2.6),.9,.05,.05,.95,.7,.25,1,12,.3);
  P.recoil=Math.min(.12,P.recoil+W.recoil); camPitch+=W.recoil*(aiming?.5:.8); camYaw+=rnd(-1,1)*W.recoil*.25; shake(W.pellets>1?.18:.05);
  if(P.ammo[P.w]===0&&P.res[P.w]>0) setTimeout(startReload,200);
  updateAmmoHUD();
@@ -181,7 +182,8 @@ function checkAutoFire(){
 }
 function updateCamera(dt){
  const aim=P.aimT; const sc=1;
- const pivot=_tmp.set(P.pos.x,GROUND_Y+1.62,P.pos.z);
+ const hsp=Math.hypot(P.vel.x,P.vel.z); P.bob=(P.bob||0)+dt*hsp*2.3;
+ const pivot=_tmp.set(P.pos.x,GROUND_Y+1.62+Math.sin(P.bob*2)*.03*Math.min(1,hsp/4)*(1-aim*.7),P.pos.z);
  const back=lerp(3.2,2.05,aim), side=lerp(.66,.86,aim), up=lerp(.2,.12,aim);
  const sy=Math.sin(camYaw), cy=Math.cos(camYaw), sp=Math.sin(camPitch), cp=Math.cos(camPitch);
  const fwd=new V3(-sy*cp,sp,-cy*cp); const right=new V3(cy,0,-sy);

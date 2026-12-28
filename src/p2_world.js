@@ -30,16 +30,16 @@ function toFloatGeo(g){
  floatGeoCache.set(g.uuid,out); return out;
 }
 const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_s=new V3(),_p=new V3();
-function addStatic(root,x,y,z,ry,sc=1,shadow=true){
+function addStatic(root,x,y,z,ry,sc=1,shadow=true,lod=''){
  _m.compose(_p.set(x,y,z),_q.setFromAxisAngle(_s.set(0,1,0),ry),new V3(sc,sc,sc));
  root.updateMatrixWorld(true);
- const ck=Math.floor(x/48)+','+Math.floor(z/48);
+ const CS=lod?24:48; const ck=Math.floor(x/CS)+','+Math.floor(z/CS);
  root.traverse(o=>{
   if(!o.isMesh||o.isSkinnedMesh) return;
   const g=toFloatGeo(o.geometry).clone();
   g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(_m,o.matrixWorld));
-  const mat=o.material; const key=ck+'|'+mat.uuid+'|'+(shadow?1:0);
-  if(!staticBuckets.has(key)) staticBuckets.set(key,{mat,geos:[],shadow});
+  const mat=o.material; const key=ck+'|'+mat.uuid+'|'+(shadow?1:0)+'|'+lod;
+  if(!staticBuckets.has(key)) staticBuckets.set(key,{mat,geos:[],shadow,lod,ck,cs:CS});
   staticBuckets.get(key).geos.push(g);
  });
 }
@@ -49,8 +49,8 @@ function addBoxStatic(x0,x1,z0,z1,y0,y1,mat,repeat=4,shadow=true){
  g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
  const ck=Math.floor((x0+x1)/96)+','+Math.floor((z0+z1)/96);
  const ng=new THREE.BufferGeometry();ng.setAttribute('position',g.attributes.position);ng.setAttribute('normal',g.attributes.normal);ng.setAttribute('uv',g.attributes.uv);ng.setIndex(g.index);
- const key=ck+'|'+mat.uuid+'|'+(shadow?1:0);
- if(!staticBuckets.has(key)) staticBuckets.set(key,{mat,geos:[],shadow});
+ const key=ck+'|'+mat.uuid+'|'+(shadow?1:0)+'|';
+ if(!staticBuckets.has(key)) staticBuckets.set(key,{mat,geos:[],shadow,lod:'',ck,cs:48});
  staticBuckets.get(key).geos.push(ng);
 }
 const chunkMeshes=[];
@@ -58,7 +58,7 @@ function flushStatic(){
  for(const [k,b] of staticBuckets){
   const merged=mergeGeometries(b.geos,false); if(!merged) continue;
   merged.computeBoundingSphere();
-  const m=new THREE.Mesh(merged,b.mat); m.castShadow=b.shadow; m.receiveShadow=true; m.matrixAutoUpdate=false; m.updateMatrix();
+  const m=new THREE.Mesh(merged,b.mat); const [ci,cj]=b.ck.split(',').map(Number); m.userData={lod:b.lod,ci,cj,cs:b.cs}; m.castShadow=b.shadow&&b.lod!=='lo'; m.receiveShadow=true; m.matrixAutoUpdate=false; m.updateMatrix();
   scene.add(m); chunkMeshes.push(m);
  }
  staticBuckets.clear();
@@ -68,7 +68,7 @@ const _bb=new THREE.Box3();
 function protoBox(name){ if(!PROTO[name].userData.box){PROTO[name].updateMatrixWorld(true);PROTO[name].userData.box=new THREE.Box3().setFromObject(PROTO[name]);} return PROTO[name].userData.box; }
 function placeProp(name,x,z,ry=0,sc=1,col=true,y=GROUND_Y,shadow=true){
  const root=PROTO[name]; if(!root){console.warn('no prop',name);return;}
- addStatic(root,x,y,z,ry,sc,shadow);
+ addStatic(root,x,y,z,ry,sc,shadow,'prop');
  if(col){
   const b=protoBox(name); const c=Math.cos(ry),s=Math.sin(ry);
   let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
@@ -84,7 +84,7 @@ function placeBuilding(bi,fx,fz,face){
  const c=Math.cos(th),s=Math.sin(th);
  const lx=(B.box.min.x+B.box.max.x)/2, lz=B.box.max.z;
  const x=fx-(lx*c+lz*s), z=fz-(-lx*s+lz*c);
- addStatic(B.root,x,0,z,th,1,true);
+ addStatic(B.root,x,0,z,th,1,true,'hi'); addImpostor(bi,x,z,th);
  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
  for(const px of [B.box.min.x,B.box.max.x])for(const pz of [B.box.min.z,B.box.max.z]){const wx=x+(px*c+pz*s),wz=z+(-px*s+pz*c);x0=Math.min(x0,wx);x1=Math.max(x1,wx);z0=Math.min(z0,wz);z1=Math.max(z1,wz);}
  return {x0,x1,z0,z1};
@@ -321,4 +321,79 @@ function randomOpenNear(x,z,minD,maxD,avoidView){
   return new V3(px,GROUND_Y,pz);
  }
  return null;
+}
+
+// ---------------- building impostors (far LOD) ----------------
+let impMat=null; const impGeo=[];
+function bakeImpostors(){
+ const S=512, rt=new THREE.WebGLRenderTarget(2048,2048,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter});
+ rt.texture.colorSpace=THREE.SRGBColorSpace; rt.texture.anisotropy=4;
+ const bs=new THREE.Scene(); bs.environment=envTex;
+ bs.add(new THREE.HemisphereLight(0x5d6e8c,0x18120c,0.75)); const dl=new THREE.DirectionalLight(0xa8bce0,1.1); dl.position.set(-30,60,40); bs.add(dl);
+ const fl=new THREE.DirectionalLight(0xffc890,.35); fl.position.set(10,2,30); bs.add(fl);
+ const cam=new THREE.OrthographicCamera(-1,1,1,-1,.1,200);
+ const prevRT=renderer.getRenderTarget(); const prevCol=new THREE.Color(); renderer.getClearColor(prevCol); const prevA=renderer.getClearAlpha();
+ renderer.setRenderTarget(rt); renderer.setClearColor(0x0b0e12,1); renderer.clear();
+ const FACES=[[new V3(0,0,1),new V3(1,0,0),new V3(0,1,0)],[new V3(0,0,-1),new V3(-1,0,0),new V3(0,1,0)],[new V3(1,0,0),new V3(0,0,-1),new V3(0,1,0)],[new V3(-1,0,0),new V3(0,0,1),new V3(0,1,0)],[new V3(0,1,0),new V3(1,0,0),new V3(0,0,-1)]];
+ let tile=0;
+ BUILD.forEach((B,bi)=>{
+  bs.add(B.root); B.root.updateMatrixWorld(true);
+  const b=B.box, c=b.getCenter(new V3()), e=b.getSize(new V3()).multiplyScalar(.5);
+  const pos=[],uv=[],nor=[],idx=[];
+  for(const [N,R,U] of FACES){
+   const a=Math.abs(R.x)*e.x+Math.abs(R.y)*e.y+Math.abs(R.z)*e.z, bb=Math.abs(U.x)*e.x+Math.abs(U.y)*e.y+Math.abs(U.z)*e.z, hn=Math.abs(N.x)*e.x+Math.abs(N.y)*e.y+Math.abs(N.z)*e.z;
+   const C=c.clone().addScaledVector(N,hn);
+   const tx=tile%4, ty=(tile/4)|0; tile++;
+   cam.left=-a;cam.right=a;cam.top=bb;cam.bottom=-bb;cam.near=.1;cam.far=hn*2+80; cam.position.copy(C).addScaledVector(N,40); cam.up.copy(U); cam.lookAt(C); cam.updateProjectionMatrix();
+   rt.viewport.set(tx*S,ty*S,S,S); rt.scissor.set(tx*S,ty*S,S,S); rt.scissorTest=true; renderer.setRenderTarget(rt); renderer.render(bs,cam);
+   const base=pos.length/3; const uv0=(tx+.004)/4,uv1=(tx+.996)/4,v0=(ty+.004)/4,v1=(ty+.996)/4;
+   for(const [sa,sb,u,v] of [[-1,-1,uv0,v0],[1,-1,uv1,v0],[1,1,uv1,v1],[-1,1,uv0,v1]]){ const p=C.clone().addScaledVector(R,sa*a).addScaledVector(U,sb*bb); pos.push(p.x,p.y,p.z); uv.push(u,v); nor.push(N.x,N.y,N.z); }
+   idx.push(base,base+1,base+2,base,base+2,base+3);
+  }
+  bs.remove(B.root);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); impGeo[bi]=g;
+ });
+ rt.scissorTest=false; renderer.setRenderTarget(prevRT); renderer.setClearColor(prevCol,prevA);
+ impMat=new THREE.MeshBasicMaterial({map:rt.texture,fog:true});
+}
+function addImpostor(bi,x,z,th){
+ const g=impGeo[bi].clone(); g.applyMatrix4(new THREE.Matrix4().compose(new V3(x,0,z),new THREE.Quaternion().setFromAxisAngle(new V3(0,1,0),th),new V3(1,1,1)));
+ const ck=Math.floor(x/24)+','+Math.floor(z/24); const key=ck+'|imp|0|lo';
+ if(!staticBuckets.has(key)) staticBuckets.set(key,{mat:impMat,geos:[],shadow:false,lod:'lo',ck,cs:24});
+ staticBuckets.get(key).geos.push(g);
+}
+// ---------------- extra detail: puddles, police cars, skyline smoke ----------------
+const police=[]; const skyFires=[];
+function addDetails(){
+ // puddles
+ const pg=new THREE.CircleGeometry(1,20); pg.rotateX(-Math.PI/2);
+ const pm=new THREE.MeshStandardMaterial({color:0x0c0f13,roughness:.04,metalness:.1,transparent:true,opacity:.72,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,envMapIntensity:.15});
+ const N=60, pud=new THREE.InstancedMesh(pg,pm,N); let k=0;
+ for(let t=0;t<200&&k<N;t++){ const r=pick(ROADS), v=rnd(50,190), o=rnd(-2.8,2.8); const x=Math.random()<.5?v:r+o, z=x===v?r+o:v; if(x<MAPMIN+2||x>MAPMAX-2||z<MAPMIN+2||z>MAPMAX-2) continue;
+  _m.compose(_p.set(x,GROUND_Y+.025,z),_q.setFromAxisAngle(_s.set(0,1,0),rnd(0,6)),new V3(rnd(.8,2.6),1,rnd(.6,1.6))); pud.setMatrixAt(k++,_m); }
+ pud.count=k; pud.receiveShadow=true; scene.add(pud);
+ // police cars with light bars
+ const spr=c=>{ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:TEX.glow,color:c,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true})); s.scale.set(1.6,1.6,1.6); scene.add(s); return s; };
+ for(const [x,z,ax] of [[152,94.6,1],[97.6,130,0],[70,145.4,1],[142.4,64,0]]){
+  const ry=(ax?Math.PI/2:0)+rnd(-.3,.3); placeProp('Sports',x,z,ry,1,true);
+  const c=Math.cos(ry),sn=Math.sin(ry); const rx=c,rz=-sn; // car right vector
+  const r=spr(0xff2020), b=spr(0x2050ff); r.position.set(x+rx*.4,GROUND_Y+1.95,z+rz*.4); b.position.set(x-rx*.4,GROUND_Y+1.95,z-rz*.4);
+  const gl=new THREE.Mesh(new THREE.PlaneGeometry(9,9).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:TEX.glow,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,color:0xff2020,opacity:.35})); gl.position.set(x,GROUND_Y+.06,z); scene.add(gl);
+  police.push({r,b,gl,ph:rnd(0,6)});
+ }
+ // distant burning buildings on the skyline
+ for(const [x,z] of [[22,118],[222,82],[128,222],[30,30],[214,206]]){ skyFires.push({x,z}); const s=new THREE.Sprite(new THREE.SpriteMaterial({map:TEX.glow,color:0xff6a20,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false,opacity:.55})); s.position.set(x,18,z); s.scale.set(40,26,1); scene.add(s); }
+}
+function updateDetails(dt,t){
+ for(const p of police){ const f=Math.floor((t+p.ph)*6)%4; const red=f<2; p.r.material.opacity=red&&f%2===0?1:.08; p.b.material.opacity=!red&&f%2===0?1:.08; p.gl.material.color.set(red?0xff2020:0x2050ff); p.gl.material.opacity=f%2===0?.4:.05; }
+ for(const f of skyFires){ if(Math.random()<dt*2.2) pNorm.emit(f.x+rnd(-6,6),rnd(16,24),f.z+rnd(-6,6),rnd(.5,1.5),rnd(2,3.5),rnd(-.5,.5),rnd(12,18),10,34,.06,.055,.05,.55,-.05,.05);
+  if(Math.random()<dt*3) pAdd.emit(f.x+rnd(-6,6),rnd(14,20),f.z+rnd(-6,6),0,rnd(1,2),0,rnd(1,2),rnd(5,9),2,1,.45,.15,.5,0,0); }
+}
+// low-end: swap PBR for Lambert
+function lambertize(root){
+ const cache=lambertize.c||(lambertize.c=new Map());
+ root.traverse(o=>{ if(!o.isMesh||!o.material) return; const conv=m=>{ if(!m.isMeshStandardMaterial) return m; if(cache.has(m.uuid)) return cache.get(m.uuid);
+   const l=new THREE.MeshLambertMaterial({map:m.map,color:m.color,emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity,transparent:m.transparent,opacity:m.opacity,depthWrite:m.depthWrite,side:m.side,polygonOffset:m.polygonOffset,polygonOffsetFactor:m.polygonOffsetFactor,alphaTest:m.alphaTest});
+   l.name=m.name; cache.set(m.uuid,l); return l; };
+  o.material=Array.isArray(o.material)?o.material.map(conv):conv(o.material); });
 }

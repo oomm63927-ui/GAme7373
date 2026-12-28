@@ -214,7 +214,7 @@ function openSettings(){ showScreen('sett'); }
 //  MAIN LOOP
 // =====================================================================
 const clock=new THREE.Clock();
-let lampT=0,flowT=0,cullT=0,perfAcc=0,perfN=0,perfT=0,fpsAcc=0,fpsN=0,mmT=0,afT=0;
+let lightT=8,lightSeq=[],lightBase=-9,farT=12,lampT=0,flowT=0,cullT=0,perfAcc=0,perfN=0,perfT=0,fpsAcc=0,fpsN=0,mmT=0,afT=0;
 function updateLamps(now){
  const cp=camera.position; const fwdx=-Math.sin(camYaw), fwdz=-Math.cos(camYaw);
  const sc=lampPos.map((p,i)=>{ const dx=p.x-cp.x, dz=p.z-cp.z; const d=Math.hypot(dx,dz); const front=(dx*fwdx+dz*fwdz)/(d+.01); return {p,i,s:d-front*8}; }).sort((a,b)=>a.s-b.s);
@@ -262,7 +262,15 @@ function loop(){
  }
  lampT-=dt; if(lampT<=0){ lampT=.35; updateLamps(now); }
  for(const l of lampLights){ l.intensity=l.userData.flick?(Math.sin(now*23)>.2||Math.random()<.3?l.userData.base:2):(l.userData.base||0); }
- cullT-=dt; if(cullT<=0){ cullT=.4; const cp=camera.position; for(const m of chunkMeshes){ const s=m.geometry.boundingSphere; m.visible=s.center.distanceTo(cp)-s.radius<[80,100,125][SET.gfx]; } }
+ cullT-=dt; if(cullT<=0){ cullT=.25; const cp=camera.position; const far=[85,105,125][SET.gfx], lod=[18,28,42][SET.gfx], pf=[38,52,72][SET.gfx];
+  for(const m of chunkMeshes){ const u=m.userData; const mg=u.lod==='hi'||u.lod==='lo'?10:u.lod==='prop'?4:0; const x0=u.ci*u.cs-mg,x1=(u.ci+1)*u.cs+mg,z0=u.cj*u.cs-mg,z1=(u.cj+1)*u.cs+mg; const dx=Math.max(x0-cp.x,0,cp.x-x1), dz=Math.max(z0-cp.z,0,cp.z-z1); const d=Math.hypot(dx,dz);
+   m.visible=u.lod==='hi'?d<lod:u.lod==='lo'?(d>=lod&&d<far):u.lod==='prop'?d<pf:d<far; } }
+ // lightning
+ lightT-=dt; if(lightT<=0){ lightT=rnd(14,32); lightSeq=[0,.13,.34]; lightBase=now; setTimeout(()=>SND.thunder(),rnd(350,1600)); }
+ let lv=0; for(const o of lightSeq){ const k=now-lightBase-o; if(k>=0&&k<.16) lv=Math.max(lv,1-k/.16); }
+ hemi.intensity=.62+lv*3.2; moon.intensity=1.25+lv*2.5; skyMesh.material.uniforms.fl.value=lv;
+ farT-=dt; if(farT<=0){ farT=rnd(18,40); SND.far(); }
+ if(gameState!=='pause') updateDetails(dt,now);
  if(rainSys&&rainSys.visible){ rainSys.material.uniforms.t.value=now; rainSys.material.uniforms.c.value.copy(camera.position); }
  if(mistMesh){ mistMesh.position.x=Math.round(camera.position.x/8)*8; mistMesh.position.z=Math.round(camera.position.z/8)*8; TEX.mist.offset.set(now*.004+mistMesh.position.x/160*6,now*.002+mistMesh.position.z/160*6); }
  skyMesh.position.copy(camera.position); skyMesh.material.uniforms.t.value=now;
@@ -288,10 +296,12 @@ async function boot(){
  BUILD.sort((a,b)=>(b.box.max.x-b.box.min.x)-(a.box.max.x-a.box.min.x)); // 0 large,1 medium,2 small
  setupChars(gc);
  makeSky();
- // extra static props that missions rely on
+ bakeImpostors();
  buildWorld();
  placeProp('Truck_Armored',126.5,49.8,Math.PI/2,1,true); fireSpots.push({x:128,y:.3,z:110});
+ addDetails();
  flushStatic(); buildGrid();
+ if(SET.gfx===0){ lambertize(scene); for(let i=0;i<6;i++) lambertize(CH[i].scene); lambertize(PROTO.Chest); }
  progress(.75,'آماده‌سازی جلوه‌ها...');
  pAdd=new Particles(1400,true,TEX.glow); pNorm=new Particles(1400,false,TEX.smoke);
  makeTracers(); makeDecals(); makeMuzzle(); makeFires(); makeRain(); makeBeam(); makePickupProtos(); makePlayer();

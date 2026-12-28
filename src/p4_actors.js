@@ -14,6 +14,7 @@ function makeActor(idx,scale,tint){
  if(tint){ root.traverse(o=>{ if(o.isMesh){ o.material=tint; } }); }
  const mixer=new THREE.AnimationMixer(root); const acts={};
  for(const n in CH[idx].clips) acts[n]=mixer.clipAction(CH[idx].clips[n]);
+ root.traverse(o=>{ if(o.isSkinnedMesh){ if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.boundingSphere=o.geometry.boundingSphere.clone(); o.boundingSphere.radius*=2.2; o.frustumCulled=true; } });
  let head=null; root.traverse(o=>{ if(o.isBone&&!head&&/^head$/i.test(o.name)) head=o; }); if(!head) root.traverse(o=>{ if(o.isBone&&!head&&/head/i.test(o.name)) head=o; });
  return {root,mixer,acts,cur:null,head};
 }
@@ -74,10 +75,11 @@ function spawnZombie(type,x,z,alerted=false){
  const T=ZT[type]; let Z=(zPool[type]||[]).pop();
  if(!Z){
   let tint=null; if(T.boss){ if(!bossMat){ const src=CH[3].scene.getObjectByProperty('isMesh',true).material; bossMat=src.clone(); bossMat.color.set(0xff9a8a); bossMat.emissive=new THREE.Color(0x3a0500); } tint=bossMat; }
-  const a=makeActor(T.idx,T.sc,tint); Z={a,type,T};
+  const a=makeActor(T.idx,T.sc,tint); Z={a,type,T,mats:[]};
+  a.root.traverse(o=>{ if(o.isMesh){ if(!T.boss){ o.material=o.material.clone(); const k=rnd(.72,1); o.material.color.setRGB(k*rnd(.85,1.05),k*rnd(.85,1.08),k*rnd(.8,1)); } if(!o.material.emissive) o.material.emissive=new THREE.Color(0); Z.mats.push(o.material); Z.baseEm=o.material.emissive.clone(); } });
  }
  Z.pos=new V3(x,GROUND_Y,z); Z.yaw=rnd(0,6.28); Z.hp=T.hp*(1+(MS.diff||0)); Z.maxHp=Z.hp; Z.state=alerted?'chase':'idle'; Z.alerted=alerted; Z.atkCd=rnd(.2,1); Z.atkT=-1; Z.hitT=0; Z.deadT=0; Z.groanT=rnd(1,6); Z.wander=null; Z.vx=0; Z.vz=0; Z.knock=new V3(); Z.animAcc=0; Z.target=null; Z.charge=0; Z.chargeCd=6;
- Z.speedMul=rnd(.88,1.15); Z.bestD=undefined; Z.stuckT=0;
+ Z.speedMul=rnd(.88,1.15); Z.flashT=0; if(Z.a.head) Z.a.head.scale.setScalar(1); Z.bestD=undefined; Z.stuckT=0;
  Z.a.root.position.copy(Z.pos); Z.a.root.rotation.y=Z.yaw; Z.a.root.visible=true; Z.a.mixer.stopAllAction(); Z.a.cur=null;
  playAnim(Z.a,alerted?T.anim:(T.walkAnim||T.anim),0,T.ts*Z.speedMul);
  Z.a.mixer.setTime(Math.random()*2);
@@ -89,7 +91,7 @@ const _hp=new V3();
 function headPos(Z,out){ if(Z.a.head){ Z.a.head.getWorldPosition(out); out.y+=.08*Z.T.sc; return out; } return out.set(Z.pos.x,Z.pos.y+1.25*Z.T.sc,Z.pos.z); }
 function damageZombie(Z,dmg,hs,dir,knock=0,src='gun'){
  if(Z.state==='dead') return false;
- Z.hp-=dmg; Z.alerted=true; if(Z.state==='idle') Z.state='chase';
+ Z.hp-=dmg; Z.alerted=true; Z.flashT=.09; for(const m of Z.mats) m.emissive.setRGB(.55,.06,.02); if(Z.state==='idle') Z.state='chase';
  if(knock&&!Z.T.heavy){ Z.knock.x+=dir.x*knock; Z.knock.z+=dir.z*knock; }
  if(Z.hp<=0){ killZombie(Z,hs,src); return true; }
  if(!Z.T.heavy&&Z.T.idx!==5&&Math.random()<.5&&Z.a.acts.HitReact){ Z.hitT=.32; playAnim(Z.a,'HitReact',.06,1.6,true); }
@@ -100,6 +102,7 @@ function killZombie(Z,hs,src){
  Z.state='dead'; Z.deadT=0; Z.hp=0;
  playAnim(Z.a,'Death',.08,1,true);
  addBlood(Z.pos.x+rnd(-.4,.4),Z.pos.z+rnd(-.4,.4),rnd(1.2,2.2)*Z.T.sc*.7);
+ if(hs&&Z.a.head&&!Z.T.boss){ const hp=headPos(Z,new V3()); Z.a.head.scale.setScalar(.001); for(let i=0;i<26;i++) pNorm.emit(hp.x,hp.y,hp.z,rnd(-2.5,2.5),rnd(.5,4),rnd(-2.5,2.5),rnd(.4,.9),rnd(.1,.25),rnd(.05,.1),.5,.03,.02,1,10,.4); for(let i=0;i<6;i++) pNorm.emit(hp.x,hp.y,hp.z,rnd(-1,1),rnd(0,1),rnd(-1,1),.6,.3,1.1,.4,.02,.02,.7,0,3); }
  P.kills++; if(hs) P.hs++;
  const pts=Z.T.score+(hs?50:0); MS.score+=pts;
  feed(hs?`هدشات! +${fa(pts)}`:`+${fa(pts)}`,hs?'#ff5040':'#ffd34a');
@@ -113,6 +116,7 @@ function updateZombies(dt,now){
  const g=GFX(); let chasing=0;
  for(let i=zombies.length-1;i>=0;i--){
   const Z=zombies[i], T=Z.T, a=Z.a;
+  if(Z.flashT>0){ Z.flashT-=dt; if(Z.flashT<=0) for(const m of Z.mats) m.emissive.copy(Z.baseEm); }
   const dp=Math.hypot(Z.pos.x-camera.position.x,Z.pos.z-camera.position.z);
   if(Z.state==='dead'){
    Z.deadT+=dt; if(Z.deadT>3.5){ Z.a.root.position.y-=dt*.5; } if(Z.deadT>6||(dp>60&&Z.deadT>1)) { removeZombie(Z); continue; }

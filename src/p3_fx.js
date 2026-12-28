@@ -181,6 +181,8 @@ const SND={
  heart(){ if(!sndOn())return; const t=AU.ctx.currentTime,o=outNode(null,.8,0); tone(o,t,'sine',60,40,.12,.8); tone(o,t+.22,'sine',55,38,.12,.6); },
  throwG(){ if(!sndOn())return; const t=AU.ctx.currentTime,o=outNode(null,.4,.05); noiseHit(o,t,.2,'bandpass',800,2400,1,.3,.05); },
  heli(on){},
+ thunder(){ if(!sndOn())return; const t=AU.ctx.currentTime,o=outNode(null,1.6,.8); noiseHit(o,t,3.2,'lowpass',420,45,.6,1,.06); noiseHit(o,t,.25,'lowpass',2400,500,.6,.5,.004); noiseHit(o,t+.4,1.8,'lowpass',260,50,.7,.7,.2); },
+ far(){ if(!sndOn())return; const t=AU.ctx.currentTime,o=outNode(null,.12,1.2); if(Math.random()<.5){ tone(o,t,'sawtooth',rnd(380,520),rnd(160,240),1.4,.4,.1); } else { for(let i=0;i<3;i++){ tone(o,t+i*1.1,'sine',600,900,.55,.25,.05); tone(o,t+i*1.1+.55,'sine',900,600,.55,.25,.05);} } },
  stinger(win){ if(!sndOn())return; const t=AU.ctx.currentTime,o=outNode(null,.5,.6); const ns=win?[220,277,330,440]:[220,207,196,147]; ns.forEach((f,i)=>{tone(o,t+i*.16,'triangle',f,f,.9,.25,.02);tone(o,t+i*.16,'sawtooth',f/2,f/2,.9,.06,.02);}); },
 };
 function playVO(k){ if(!AU.ctx||!AU.vo[k]) return 0; stopVO(); const s=AU.ctx.createBufferSource(); s.buffer=AU.vo[k]; const an=AU.ctx.createAnalyser(); an.fftSize=256; s.connect(an); an.connect(AU.voG); s.start(); AU.voSrc=s; AU.voAn=an; return AU.vo[k].duration; }
