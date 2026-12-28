@@ -124,6 +124,10 @@ input[type=range]{width:160px;accent-color:var(--acc)}
 #rot{position:fixed;inset:0;background:#000;z-index:30;display:none;align-items:center;justify-content:center;direction:rtl;font-size:18px;text-align:center}
 @media (orientation:portrait) and (max-width:900px){#rot{display:flex}}
 .tip{font-size:12px;opacity:.6;margin-top:10px}
+#camp .card{width:min(94vw,780px)}
+#mlist{grid-template-columns:repeat(3,1fr)}
+@media (max-height:480px){#mm{width:88px;height:88px}.mi .s{display:none}.mi{padding:8px 10px}.card{padding:12px 14px}.card h3{font-size:18px;margin-bottom:6px}#obj .d{font-size:13px}#stats{font-size:12px}#title h1{font-size:min(11vw,64px)}}
+@media (max-width:560px){#mlist{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
